@@ -8,6 +8,7 @@
         tools:ignore="ScopedStorage" />
 
     <application
+        android:name=".SpindleApp"
         android:allowBackup="false"
         android:label="Spindle"
         android:supportsRtl="false"
