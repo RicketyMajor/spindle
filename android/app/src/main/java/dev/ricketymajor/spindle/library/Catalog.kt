@@ -46,4 +46,9 @@ class Catalog(tracks: List<Track>) {
         AlbumOrder.ARTIST -> albums.sortedWith(compareBy<Album, String>(byName) { it.albumArtist }.then(byYear))
         AlbumOrder.YEAR -> albums.sortedWith(byYear.then(compareBy(byName) { it.title }))
     }
+
+    private val keys = HashMap<String, String>()
+
+    /** Cached [searchKey]: 5,000 titles stay well under a frame per keystroke. Main thread only. */
+    fun key(text: String): String = keys.getOrPut(text) { searchKey(text) }
 }
