@@ -29,7 +29,7 @@ fun FoldersScreen(hasAccess: Boolean, folders: List<String>?, onRequestAccess: (
             .safeDrawingPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Breadcrumb(listOf("carpetas"))
+        Breadcrumb("spindle › carpetas")
         Spacer(Modifier.height(16.dp))
         when {
             !hasAccess -> {
