@@ -1,0 +1,56 @@
+package dev.ricketymajor.spindle.library
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FormatTest {
+    @Test
+    fun techLabels() {
+        assertEquals("FLAC 16-bit/44.1kHz", techLabel(track("/a/1.flac", "x")))
+        assertEquals("WAV 24-bit/96kHz", techLabel(track("/a/1.wav", "x", codec = "WAV", bits = 24, sampleRate = 96000)))
+        assertEquals("ALAC 16-bit/48kHz", techLabel(track("/a/1.m4a", "x", codec = "ALAC", sampleRate = 48000)))
+        assertEquals("FLAC 44.1kHz", techLabel(track("/a/1.flac", "x", bits = null)))
+        assertEquals("MP3 245k", techLabel(track("/a/1.mp3", "x", codec = "MP3", bits = null, bitrate = 245)))
+        assertEquals("OPUS", techLabel(track("/a/1.opus", "x", codec = "OPUS", bits = null, bitrate = 0)))
+    }
+
+    @Test
+    fun albumLabelIsTheMostCommonFirstOnTies() {
+        val flac = track("/a/1.flac", "1")
+        val mp3 = track("/a/2.mp3", "2", codec = "MP3", bits = null, bitrate = 320)
+        assertEquals("MP3 320k", albumLabel(listOf(flac, mp3, mp3)))
+        assertEquals("FLAC 16-bit/44.1kHz", albumLabel(listOf(flac, mp3)))
+    }
+
+    @Test
+    fun durations() {
+        assertEquals("0:05", duration(5_000))
+        assertEquals("3:57", duration(237_400))
+        assertEquals("42:39", duration(2_559_000))
+        assertEquals("1:02:03", duration(3_723_000))
+    }
+
+    @Test
+    fun albumHeaderLine() {
+        val ts = listOf(track("/a/1.flac", "1", durationMs = 5_000), track("/a/2.flac", "2", durationMs = 6_000), track("/a/3.flac", "3", durationMs = 4_000))
+        assertEquals("[FLAC 16-bit/44.1kHz] · 3 pistas · 0:15 · rock", albumHeader(Album("/a", "Señales", "Ensayo Uno", 2019, listOf("rock"), ts)))
+        assertEquals("[FLAC 16-bit/44.1kHz] · 1 pista · 0:05", albumHeader(Album("/a", "S", "E", null, emptyList(), ts.take(1))))
+    }
+
+    @Test
+    fun breadcrumbTrimsFromTheLeft() {
+        assertEquals("spindle", breadcrumb(emptyList()))
+        assertEquals("spindle › artistas", breadcrumb(listOf("artistas")))
+        assertEquals("… › señales (2019)", breadcrumb(listOf("artistas", "ensayo uno", "señales (2019)")))
+        assertEquals("… › una canción con un nombre larguísimo", breadcrumb(listOf("canciones", "una canción con un nombre larguísimo")))
+    }
+
+    @Test
+    fun smallTexts() {
+        assertEquals("indexando 1.234/5.012", scanning(1234, 5012))
+        assertEquals("mono", channels(1))
+        assertEquals("estéreo", channels(2))
+        assertEquals("6 canales", channels(6))
+        assertEquals("88.2kHz", khz(88200))
+    }
+}
