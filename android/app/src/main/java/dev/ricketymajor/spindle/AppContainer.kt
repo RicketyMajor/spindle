@@ -3,11 +3,17 @@ package dev.ricketymajor.spindle
 import android.content.Context
 import android.os.Environment
 import androidx.room.Room
+import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.LibraryDatabase
 import dev.ricketymajor.spindle.library.Scanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
 /** Manual DI: everything long-lived is created once, here. */
@@ -18,4 +24,10 @@ class AppContainer(context: Context) {
         .fallbackToDestructiveMigration(dropAllTables = true) // an index: the next scan rebuilds it
         .build()
     val scanner = Scanner(root, db.tracks())
+
+    /** The library in memory, rebuilt off the main thread whenever the index changes. */
+    val catalog: StateFlow<Catalog?> = db.tracks().all()
+        .map { Catalog(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, null)
 }

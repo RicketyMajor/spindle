@@ -8,33 +8,31 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import dev.ricketymajor.spindle.library.listLibraryFolders
-import dev.ricketymajor.spindle.ui.screens.FoldersScreen
-import java.io.File
+import dev.ricketymajor.spindle.ui.screens.LibraryScreen
 
 class MainActivity : ComponentActivity() {
     // Re-checked on every resume: the user grants access in system settings and comes back.
     private var hasAccess by mutableStateOf(false)
-
-    private val libraryRoot = File(Environment.getExternalStorageDirectory(), "Music/Spindle/Biblioteca")
+    private val container get() = (application as SpindleApp).container
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            // ponytail: synchronous listing on the main thread is fine for F0's few folders; F1's indexer runs in background.
-            val folders = remember(hasAccess) { if (hasAccess) listLibraryFolders(libraryRoot) else null }
-            FoldersScreen(hasAccess, folders, ::requestAccess)
+            val catalog by container.catalog.collectAsState()
+            val scan by container.scanner.state.collectAsState()
+            LibraryScreen(hasAccess, container.root.isDirectory, catalog, scan, ::requestAccess)
         }
     }
 
     override fun onResume() {
         super.onResume()
         hasAccess = Environment.isExternalStorageManager()
+        if (hasAccess) container.scanner.scanIfStale(container.scope)
     }
 
     private fun requestAccess() {

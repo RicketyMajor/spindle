@@ -1,0 +1,159 @@
+package dev.ricketymajor.spindle.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.ricketymajor.spindle.library.Album
+import dev.ricketymajor.spindle.library.Catalog
+import dev.ricketymajor.spindle.library.ScanState
+import dev.ricketymajor.spindle.library.breadcrumb
+import dev.ricketymajor.spindle.library.duration
+import dev.ricketymajor.spindle.library.filterWords
+import dev.ricketymajor.spindle.library.scanning
+import dev.ricketymajor.spindle.ui.tui.Breadcrumb
+import dev.ricketymajor.spindle.ui.tui.Tui
+import dev.ricketymajor.spindle.ui.tui.TuiButton
+import dev.ricketymajor.spindle.ui.tui.TuiInput
+import dev.ricketymajor.spindle.ui.tui.TuiItem
+import dev.ricketymajor.spindle.ui.tui.TuiRow
+
+/** Every screen of the library. A stack of these is the navigation (no navigation library). */
+sealed interface Screen {
+    data object Root : Screen
+    data object Artists : Screen
+    data class ArtistAlbums(val artist: String) : Screen
+    data object Albums : Screen
+    data object Songs : Screen
+    data object Genres : Screen
+    data class GenreArtists(val genre: String) : Screen
+    data class GenreAlbums(val genre: String, val artist: String) : Screen
+    data class AlbumView(val folder: String) : Screen
+}
+
+/** One row: a root menu item (20 sp), a list row (16 sp) or a grey label (14 sp). */
+data class Line(
+    val label: String,
+    val kind: Kind = Kind.Row,
+    val trailing: String? = null,
+    val secondary: String? = null,
+    val open: (() -> Unit)? = null,
+) {
+    enum class Kind { Menu, Row, Label }
+}
+
+/** The breadcrumb segment of each screen, lowercase (decision 5). */
+fun Screen.segment(c: Catalog): String = when (this) {
+    Screen.Root -> ""
+    Screen.Artists -> "artistas"
+    is Screen.ArtistAlbums -> artist
+    Screen.Albums -> "álbumes"
+    Screen.Songs -> "canciones"
+    Screen.Genres -> "géneros"
+    is Screen.GenreArtists -> genre
+    is Screen.GenreAlbums -> artist
+    is Screen.AlbumView -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
+}.lowercase()
+
+/** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
+fun lines(screen: Screen, c: Catalog, query: String, go: (Screen, String) -> Unit): List<Line> = when (screen) {
+    Screen.Root -> listOf(
+        Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
+        Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
+        Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
+        Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
+    )
+    Screen.Artists -> c.artists.filterWords(query, c::key, { it }).map { a ->
+        Line(a.lowercase()) { go(Screen.ArtistAlbums(a), "") }
+    }
+    is Screen.ArtistAlbums -> albumsByYear(c.albumsOf(screen.artist), c, query, go)
+    Screen.Albums -> c.albums.filterWords(query, c::key, { it.title }).map { a ->
+        Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
+    }
+    Screen.Songs -> c.songs.filterWords(query, c::key, { it.title }, { it.artist }).map { t ->
+        Line("${t.title} · ${t.artist}".lowercase())
+    }
+    Screen.Genres -> c.genres.filterWords(query, c::key, { it }).map { g ->
+        Line(g) { go(Screen.GenreArtists(g), "") }
+    }
+    is Screen.GenreArtists -> c.artistsOf(screen.genre).filterWords(query, c::key, { it }).map { a ->
+        Line(a.lowercase()) { go(Screen.GenreAlbums(screen.genre, a), "") }
+    }
+    is Screen.GenreAlbums -> albumsByYear(c.albumsOf(screen.artist, screen.genre), c, query, go)
+    is Screen.AlbumView -> c.album(screen.folder)?.tracks.orEmpty().filterWords(query, c::key, { it.title }).map { t ->
+        Line("${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}", trailing = duration(t.durationMs))
+    }
+}
+
+/** `2019  señales`: an artist's albums, by year. */
+private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Screen, String) -> Unit) =
+    albums.filterWords(query, c::key, { it.title }).map { a ->
+        Line("${a.year?.toString() ?: "    "}  ${a.title.lowercase()}") { go(Screen.AlbumView(a.folder), "") }
+    }
+
+@Composable
+fun LibraryScreen(hasAccess: Boolean, rootExists: Boolean, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit) {
+    val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
+    // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
+    BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
+        if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Tui.Background)
+            .safeDrawingPadding() // system bars + IME (edge-to-edge)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Breadcrumb(breadcrumb(if (catalog == null) emptyList() else stack.drop(1).map { it.segment(catalog) }))
+        if (scan is ScanState.Running) BasicText(scanning(scan.done, scan.total), style = Tui.Small)
+        Spacer(Modifier.height(12.dp))
+        when {
+            !hasAccess -> {
+                BasicText("spindle necesita acceso a todos los archivos para leer tu biblioteca.", style = Tui.Small)
+                Spacer(Modifier.height(8.dp))
+                TuiButton("conceder acceso", onRequestAccess)
+            }
+            !rootExists -> BasicText("no hay biblioteca en Music/Spindle/Biblioteca", style = Tui.Small)
+            catalog == null -> Unit // the index is loading
+            catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
+            else -> {
+                val screen = stack.last()
+                val rows = remember(screen, catalog, query) { lines(screen, catalog, query, go) }
+                LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
+                TuiInput(
+                    value = query,
+                    onValueChange = { query = it },
+                    onEnter = { rows.firstOrNull { it.kind != Line.Kind.Label && it.open != null }?.open?.invoke() },
+                    hint = if (screen == Screen.Root) "escribe para buscar" else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineView(line: Line) = when (line.kind) {
+    Line.Kind.Menu -> TuiItem(line.label, Modifier.fillMaxWidth(), line.open)
+    Line.Kind.Label -> BasicText(line.label, Modifier.padding(top = 8.dp), style = Tui.Small)
+    Line.Kind.Row -> TuiRow(line.label, trailing = line.trailing, secondary = line.secondary, onClick = line.open)
+}
