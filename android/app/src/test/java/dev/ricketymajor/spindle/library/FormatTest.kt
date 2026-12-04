@@ -2,6 +2,7 @@ package dev.ricketymajor.spindle.library
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.File
 
 class FormatTest {
     @Test
@@ -52,5 +53,21 @@ class FormatTest {
         assertEquals("estéreo", channels(2))
         assertEquals("6 canales", channels(6))
         assertEquals("88.2kHz", khz(88200))
+    }
+
+    @Test
+    fun trackInfo() {
+        val t = track("/lib/Coro Austral/2018 - Hielo/01 Glaciar.opus", "Glaciar", albumArtist = "Coro Austral", album = "Hielo",
+            year = 2018, genres = "ambient;clásica", codec = "OPUS", bits = null, bitrate = 160, durationMs = 5_000)
+            .copy(composer = "Compositora Ficticia", channels = 1)
+        val a = Album(t.folder, "Hielo", "Coro Austral", 2018, listOf("ambient", "clásica"), listOf(t, t.copy(path = "/x")))
+        assertEquals(
+            listOf(
+                "título" to "glaciar", "artista" to "coro austral", "álbum" to "hielo (2018)", "pista" to "1/2 · disco 1",
+                "género" to "ambient, clásica", "compositor" to "compositora ficticia", "formato" to "OPUS 160k · mono",
+                "duración" to "0:05", "ruta" to "Coro Austral/2018 - Hielo/01 Glaciar.opus",
+            ),
+            info(t, a, File("/lib")),
+        )
     }
 }

@@ -24,16 +24,21 @@ import androidx.compose.ui.unit.dp
 import dev.ricketymajor.spindle.library.Album
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.ScanState
+import dev.ricketymajor.spindle.library.albumHeader
+import dev.ricketymajor.spindle.library.albumLabel
 import dev.ricketymajor.spindle.library.breadcrumb
 import dev.ricketymajor.spindle.library.duration
 import dev.ricketymajor.spindle.library.filterWords
+import dev.ricketymajor.spindle.library.info
 import dev.ricketymajor.spindle.library.scanning
+import dev.ricketymajor.spindle.library.techLabel
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.Tui
 import dev.ricketymajor.spindle.ui.tui.TuiButton
 import dev.ricketymajor.spindle.ui.tui.TuiInput
 import dev.ricketymajor.spindle.ui.tui.TuiItem
 import dev.ricketymajor.spindle.ui.tui.TuiRow
+import java.io.File
 
 /** Every screen of the library. A stack of these is the navigation (no navigation library). */
 sealed interface Screen {
@@ -46,6 +51,7 @@ sealed interface Screen {
     data class GenreArtists(val genre: String) : Screen
     data class GenreAlbums(val genre: String, val artist: String) : Screen
     data class AlbumView(val folder: String) : Screen
+    data class Info(val path: String) : Screen
 }
 
 /** One row: a root menu item (20 sp), a list row (16 sp) or a grey label (14 sp). */
@@ -70,10 +76,11 @@ fun Screen.segment(c: Catalog): String = when (this) {
     is Screen.GenreArtists -> genre
     is Screen.GenreAlbums -> artist
     is Screen.AlbumView -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
+    is Screen.Info -> c.track(path)?.title.orEmpty()
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
-fun lines(screen: Screen, c: Catalog, query: String, go: (Screen, String) -> Unit): List<Line> = when (screen) {
+fun lines(screen: Screen, c: Catalog, query: String, root: File, go: (Screen, String) -> Unit): List<Line> = when (screen) {
     Screen.Root -> listOf(
         Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
         Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
@@ -88,7 +95,7 @@ fun lines(screen: Screen, c: Catalog, query: String, go: (Screen, String) -> Uni
         Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
     }
     Screen.Songs -> c.songs.filterWords(query, c::key, { it.title }, { it.artist }).map { t ->
-        Line("${t.title} · ${t.artist}".lowercase())
+        Line("${t.title} · ${t.artist}".lowercase()) { go(Screen.Info(t.path), "") }
     }
     Screen.Genres -> c.genres.filterWords(query, c::key, { it }).map { g ->
         Line(g) { go(Screen.GenreArtists(g), "") }
@@ -97,9 +104,28 @@ fun lines(screen: Screen, c: Catalog, query: String, go: (Screen, String) -> Uni
         Line(a.lowercase()) { go(Screen.GenreAlbums(screen.genre, a), "") }
     }
     is Screen.GenreAlbums -> albumsByYear(c.albumsOf(screen.artist, screen.genre), c, query, go)
-    is Screen.AlbumView -> c.album(screen.folder)?.tracks.orEmpty().filterWords(query, c::key, { it.title }).map { t ->
-        Line("${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}", trailing = duration(t.durationMs))
-    }
+    is Screen.AlbumView -> c.album(screen.folder)?.let { a ->
+        val label = albumLabel(a.tracks)
+        val discs = a.tracks.map { it.discNo ?: 1 }.distinct().size > 1
+        buildList {
+            add(Line(albumHeader(a), Line.Kind.Label))
+            var disc: Int? = null
+            a.tracks.filterWords(query, c::key, { it.title }).forEach { t ->
+                if (discs && (t.discNo ?: 1) != disc) {
+                    disc = t.discNo ?: 1
+                    add(Line("disco $disc", Line.Kind.Label))
+                }
+                add(Line(
+                    "${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}",
+                    trailing = duration(t.durationMs),
+                    secondary = techLabel(t).takeIf { it != label }?.let { "[$it]" }, // decision 14
+                ) { go(Screen.Info(t.path), "") })
+            }
+        }
+    }.orEmpty()
+    is Screen.Info -> c.track(screen.path)?.let { t ->
+        info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
+    }.orEmpty()
 }
 
 /** `2019  señales`: an artist's albums, by year. */
@@ -109,7 +135,7 @@ private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Sc
     }
 
 @Composable
-fun LibraryScreen(hasAccess: Boolean, rootExists: Boolean, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit) {
+fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
     var query by rememberSaveable { mutableStateOf("") }
     val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
@@ -133,12 +159,12 @@ fun LibraryScreen(hasAccess: Boolean, rootExists: Boolean, catalog: Catalog?, sc
                 Spacer(Modifier.height(8.dp))
                 TuiButton("conceder acceso", onRequestAccess)
             }
-            !rootExists -> BasicText("no hay biblioteca en Music/Spindle/Biblioteca", style = Tui.Small)
+            !root.isDirectory -> BasicText("no hay biblioteca en Music/Spindle/Biblioteca", style = Tui.Small)
             catalog == null -> Unit // the index is loading
             catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
             else -> {
                 val screen = stack.last()
-                val rows = remember(screen, catalog, query) { lines(screen, catalog, query, go) }
+                val rows = remember(screen, catalog, query) { lines(screen, catalog, query, root, go) }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
                 TuiInput(
                     value = query,

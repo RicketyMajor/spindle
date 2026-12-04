@@ -1,5 +1,6 @@
 package dev.ricketymajor.spindle.library
 
+import java.io.File
 import java.util.Locale
 
 private val ES_CL: Locale = Locale.forLanguageTag("es-CL")
@@ -57,3 +58,16 @@ fun breadcrumb(path: List<String>, cols: Int = PATH_COLS): String {
     }
     return "… › " + parts.last() // still too long: the UI cuts the end with …
 }
+
+/** The `info` view (decision 4). Lowercase except `ruta`, a file name (decision 5). */
+fun info(t: Track, album: Album?, root: File): List<Pair<String, String>> = listOfNotNull(
+    "título" to t.title.lowercase(),
+    "artista" to t.artist.lowercase(),
+    "álbum" to (t.album + (t.year?.let { " ($it)" } ?: "")).lowercase(),
+    t.trackNo?.let { n -> "pista" to "$n/${album?.tracks?.size ?: "?"}" + (t.discNo?.let { " · disco $it" } ?: "") },
+    t.genreList.takeIf { it.isNotEmpty() }?.let { "género" to it.joinToString(", ") },
+    t.composer?.let { "compositor" to it.lowercase() },
+    "formato" to "${techLabel(t)} · ${channels(t.channels)}",
+    "duración" to duration(t.durationMs),
+    "ruta" to File(t.path).relativeTo(root).invariantSeparatorsPath,
+)
