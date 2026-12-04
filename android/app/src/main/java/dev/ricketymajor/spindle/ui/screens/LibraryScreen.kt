@@ -1,12 +1,15 @@
 package dev.ricketymajor.spindle.ui.screens
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,8 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.ricketymajor.spindle.library.Album
+import dev.ricketymajor.spindle.library.AlbumOrder
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.Group
 import dev.ricketymajor.spindle.library.ScanState
@@ -82,7 +87,7 @@ fun Screen.segment(c: Catalog): String = when (this) {
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
-fun lines(screen: Screen, c: Catalog, query: String, root: File, go: (Screen, String) -> Unit): List<Line> = when (screen) {
+fun lines(screen: Screen, c: Catalog, query: String, root: File, order: AlbumOrder, onOrder: () -> Unit, go: (Screen, String) -> Unit): List<Line> = when (screen) {
     Screen.Root -> if (query.isBlank()) listOf(
         Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
         Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
@@ -106,9 +111,10 @@ fun lines(screen: Screen, c: Catalog, query: String, root: File, go: (Screen, St
         Line(a.lowercase()) { go(Screen.ArtistAlbums(a), "") }
     }
     is Screen.ArtistAlbums -> albumsByYear(c.albumsOf(screen.artist), c, query, go)
-    Screen.Albums -> c.albums.filterWords(query, c::key, { it.title }).map { a ->
-        Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
-    }
+    Screen.Albums -> listOf(Line("orden: ${order.label}", Line.Kind.Label, open = onOrder)) + // decision 17
+        c.albumsBy(order).filterWords(query, c::key, { it.title }).map { a ->
+            Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
+        }
     Screen.Songs -> c.songs.filterWords(query, c::key, { it.title }, { it.artist }).map { t ->
         Line("${t.title} · ${t.artist}".lowercase()) { go(Screen.Info(t.path), "") }
     }
@@ -154,6 +160,12 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
     var query by rememberSaveable { mutableStateOf("") }
     val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
+    val prefs = LocalContext.current.getSharedPreferences("spindle", Context.MODE_PRIVATE)
+    var order by remember { mutableStateOf(AlbumOrder.entries.getOrElse(prefs.getInt("orden_albumes", 0)) { AlbumOrder.TITLE }) }
+    val onOrder = {
+        order = order.next()
+        prefs.edit().putInt("orden_albumes", order.ordinal).apply()
+    }
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
         if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
@@ -179,7 +191,7 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
             catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
             else -> {
                 val screen = stack.last()
-                val rows = remember(screen, catalog, query) { lines(screen, catalog, query, root, go) }
+                val rows = remember(screen, catalog, query, order) { lines(screen, catalog, query, root, order, onOrder, go) }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
                 TuiInput(
                     value = query,
@@ -195,6 +207,12 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
 @Composable
 private fun LineView(line: Line) = when (line.kind) {
     Line.Kind.Menu -> TuiItem(line.label, Modifier.fillMaxWidth(), line.open)
-    Line.Kind.Label -> BasicText(line.label, Modifier.padding(top = 8.dp), style = Tui.Small)
+    Line.Kind.Label -> BasicText(
+        line.label,
+        Modifier.padding(top = 8.dp).then(
+            line.open?.let { Modifier.heightIn(min = Tui.MinTouch).clickable(onClick = it) } ?: Modifier,
+        ),
+        style = Tui.Small,
+    )
     Line.Kind.Row -> TuiRow(line.label, trailing = line.trailing, secondary = line.secondary, onClick = line.open)
 }
