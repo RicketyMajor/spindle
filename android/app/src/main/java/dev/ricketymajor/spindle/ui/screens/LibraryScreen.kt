@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ricketymajor.spindle.library.Album
 import dev.ricketymajor.spindle.library.Catalog
+import dev.ricketymajor.spindle.library.Group
 import dev.ricketymajor.spindle.library.ScanState
 import dev.ricketymajor.spindle.library.albumHeader
 import dev.ricketymajor.spindle.library.albumLabel
@@ -31,6 +32,7 @@ import dev.ricketymajor.spindle.library.duration
 import dev.ricketymajor.spindle.library.filterWords
 import dev.ricketymajor.spindle.library.info
 import dev.ricketymajor.spindle.library.scanning
+import dev.ricketymajor.spindle.library.search
 import dev.ricketymajor.spindle.library.techLabel
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.Tui
@@ -81,12 +83,25 @@ fun Screen.segment(c: Catalog): String = when (this) {
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
 fun lines(screen: Screen, c: Catalog, query: String, root: File, go: (Screen, String) -> Unit): List<Line> = when (screen) {
-    Screen.Root -> listOf(
+    Screen.Root -> if (query.isBlank()) listOf(
         Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
         Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
         Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
         Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
-    )
+    ) else search(c, query).let { found ->
+        if (found.isEmpty) listOf(Line("sin resultados", Line.Kind.Label)) else buildList {
+            // Decision 9: artistas → álbumes → canciones, 3 each, `› ver todos (n)` keeps the query as the list's filter.
+            fun <T> group(title: String, g: Group<T>, all: Screen, row: (T) -> Line) {
+                if (g.total == 0) return
+                add(Line(title, Line.Kind.Label))
+                g.top.forEach { add(row(it)) }
+                if (g.total > g.top.size) add(Line("› ver todos (${g.total})") { go(all, query) })
+            }
+            group("artistas", found.artists, Screen.Artists) { a -> Line("› ${a.lowercase()}") { go(Screen.ArtistAlbums(a), "") } }
+            group("álbumes", found.albums, Screen.Albums) { a -> Line("› ${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") } }
+            group("canciones", found.songs, Screen.Songs) { t -> Line("› ${t.title} · ${t.artist}".lowercase()) { go(Screen.Info(t.path), "") } }
+        }
+    }
     Screen.Artists -> c.artists.filterWords(query, c::key, { it }).map { a ->
         Line(a.lowercase()) { go(Screen.ArtistAlbums(a), "") }
     }
