@@ -156,7 +156,7 @@ private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Sc
     }
 
 @Composable
-fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit) {
+fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit, onReindex: () -> Unit) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
     var query by rememberSaveable { mutableStateOf("") }
     val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
@@ -191,7 +191,16 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
             catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
             else -> {
                 val screen = stack.last()
-                val rows = remember(screen, catalog, query, order) { lines(screen, catalog, query, root, order, onOrder, go) }
+                val rows = remember(screen, catalog, query, order) {
+                    if (screen == Screen.Root && query.startsWith(":")) {
+                        // Decision 10: typed commands, like Bare's `:`.
+                        listOf(":reindexar").filter { it.startsWith(query.trim()) }.map { cmd ->
+                            Line(cmd) { query = ""; onReindex() }
+                        }
+                    } else {
+                        lines(screen, catalog, query, root, order, onOrder, go)
+                    }
+                }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
                 TuiInput(
                     value = query,

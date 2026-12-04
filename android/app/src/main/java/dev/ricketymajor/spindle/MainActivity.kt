@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ricketymajor.spindle.ui.screens.LibraryScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     // Re-checked on every resume: the user grants access in system settings and comes back.
@@ -25,7 +26,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val catalog by container.catalog.collectAsState()
             val scan by container.scanner.state.collectAsState()
-            LibraryScreen(hasAccess, container.root, catalog, scan, ::requestAccess)
+            LibraryScreen(hasAccess, container.root, catalog, scan, ::requestAccess, onReindex = { container.scope.launch { container.scanner.scan(full = true) } })
         }
     }
 
