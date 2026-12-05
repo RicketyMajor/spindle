@@ -37,9 +37,18 @@ class Scanner(private val root: File, private val dao: TrackDao) {
     suspend fun scan(full: Boolean = false) {
         mutex.withLock { withContext(Dispatchers.IO) {
             val t0 = SystemClock.elapsedRealtime()
+            var mark = t0
+            fun lap(): Long = SystemClock.elapsedRealtime().let { now -> (now - mark).also { mark = now } }
             try {
-                val files = listAudioFiles(root)
-                val plan = planScan(files, dao.stamps(), full)
+                // Phases timed apart for Task 19 (unchanged rescan > 3 s); measure before optimizing.
+                val found = findAudioFiles(root)
+                val walkMs = lap()
+                val files = found.map(::stampOf)
+                val statMs = lap()
+                val indexed = dao.stamps()
+                val dbMs = lap()
+                val plan = planScan(files, indexed, full)
+                val diffMs = lap()
                 var errors = 0
                 val read = plan.toRead.mapIndexed { i, stamp ->
                     if (i % 50 == 0) _state.value = ScanState.Running(i, plan.toRead.size)
@@ -48,9 +57,15 @@ class Scanner(private val root: File, private val dao: TrackDao) {
                     if (raw == null) errors++
                     toTrack(root, stamp, raw, readAudioHeader(file))
                 }
+                val readMs = lap()
                 if (read.isNotEmpty() || plan.toDelete.isNotEmpty()) dao.apply(read, plan.toDelete)
-                // Counts only, never titles or paths.
-                Log.i(TAG, "scan archivos=${files.size} leídos=${read.size} borrados=${plan.toDelete.size} errores=$errors ms=${SystemClock.elapsedRealtime() - t0}")
+                val writeMs = lap()
+                // Counts and timings only, never titles or paths.
+                Log.i(
+                    TAG,
+                    "scan archivos=${files.size} leídos=${read.size} borrados=${plan.toDelete.size} errores=$errors " +
+                        "ms=${SystemClock.elapsedRealtime() - t0} walk=$walkMs stat=$statMs db=$dbMs diff=$diffMs read=$readMs write=$writeMs",
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

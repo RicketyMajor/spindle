@@ -6,13 +6,17 @@ import java.io.File
 val AUDIO_EXTENSIONS = setOf("flac", "mp3", "opus", "ogg", "m4a", "wav")
 
 /** Audio under [root], skipping dot entries (Syncthing's `.stfolder`, `.stversions`) and `*.sync-conflict-*`. */
-fun listAudioFiles(root: File): List<FileStamp> = root.walkTopDown()
+fun findAudioFiles(root: File): List<File> = root.walkTopDown()
     .onEnter { it == root || !it.name.startsWith(".") }
     .filter {
         it.isFile && !it.name.startsWith(".") && ".sync-conflict-" !in it.name && it.extension.lowercase() in AUDIO_EXTENSIONS
     }
-    .map { FileStamp(it.path, it.length(), it.lastModified()) }
     .toList()
+
+fun stampOf(file: File) = FileStamp(file.path, file.length(), file.lastModified())
+
+/** [findAudioFiles] with sizes and dates. The scanner calls the two halves apart to time them. */
+fun listAudioFiles(root: File): List<FileStamp> = findAudioFiles(root).map(::stampOf)
 
 data class ScanPlan(val toRead: List<FileStamp>, val toDelete: List<String>)
 
