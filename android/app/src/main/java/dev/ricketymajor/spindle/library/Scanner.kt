@@ -47,14 +47,7 @@ class Scanner(private val root: File, private val dao: TrackDao) {
                 val dbMs = lap()
                 val plan = planScan(files, indexed, full)
                 val diffMs = lap()
-                var errors = 0
-                val read = plan.toRead.mapIndexed { i, stamp ->
-                    if (i % 50 == 0) _state.value = ScanState.Running(i, plan.toRead.size)
-                    val file = File(stamp.path)
-                    val raw = readTags(file)
-                    if (raw == null) errors++
-                    toTrack(root, stamp, raw, readAudioHeader(file))
-                }
+                val (read, errors) = readTracks(root, plan.toRead) { done -> _state.value = ScanState.Running(done, plan.toRead.size) }
                 val readMs = lap()
                 if (read.isNotEmpty() || plan.toDelete.isNotEmpty()) dao.apply(read, plan.toDelete)
                 val writeMs = lap()

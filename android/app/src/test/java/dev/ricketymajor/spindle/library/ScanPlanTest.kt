@@ -41,6 +41,16 @@ class ScanPlanTest {
     }
 
     @Test
+    fun skipsFilesGoneSinceTheWalk() {
+        val root = tmp.newFolder("Biblioteca")
+        File(root, "A/2019 - B/01 uno.flac").apply { parentFile!!.mkdirs(); writeText("x") }
+        val walked = listAudioFiles(root)
+        val gone = FileStamp(File(root, "A/2019 - B/02 dos.flac").path, 1, 1) // Syncthing or beets moved it mid-scan
+        val (tracks, _) = readTracks(root, walked + gone)
+        assertEquals(walked.map { it.path }, tracks.map { it.path })
+    }
+
+    @Test
     fun missingRootIsEmpty() {
         assertEquals(emptyList<FileStamp>(), listAudioFiles(File(tmp.root, "no-existe")))
     }

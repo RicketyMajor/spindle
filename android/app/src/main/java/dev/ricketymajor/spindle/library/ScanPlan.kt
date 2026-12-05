@@ -41,6 +41,24 @@ fun listAudioFiles(root: File): List<FileStamp> {
 
 data class ScanPlan(val toRead: List<FileStamp>, val toDelete: List<String>)
 
+/**
+ * Reads [toRead] into tracks; also returns how many TagLib couldn't read. [progress] gets the done count every 50 files.
+ * A file gone since the walk (Syncthing or beets moved it) is skipped, not indexed as a ghost row; the next scan
+ * drops it from the index (F1.md § Errores y casos borde).
+ */
+fun readTracks(root: File, toRead: List<FileStamp>, progress: (done: Int) -> Unit = {}): Pair<List<Track>, Int> {
+    var errors = 0
+    val tracks = toRead.mapIndexedNotNull { i, stamp ->
+        if (i % 50 == 0) progress(i)
+        val file = File(stamp.path)
+        val raw = readTags(file)
+        if (raw == null && !file.exists()) return@mapIndexedNotNull null
+        if (raw == null) errors++
+        toTrack(root, stamp, raw, readAudioHeader(file))
+    }
+    return tracks to errors
+}
+
 /** New or changed `(size, mtime)` → read; gone → delete. [full] re-reads everything (`:reindexar`). */
 fun planScan(files: List<FileStamp>, indexed: List<FileStamp>, full: Boolean = false): ScanPlan {
     val known = indexed.associateBy { it.path }
