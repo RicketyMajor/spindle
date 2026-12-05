@@ -24,6 +24,27 @@ class FormatTest {
     }
 
     @Test
+    fun lossyAlbumsShowTheCodecsAverageBitrate() {
+        val glaciar = track("/h/1.opus", "glaciar", codec = "OPUS", bits = null, bitrate = 199)
+        val deshielo = track("/h/2.opus", "deshielo", codec = "OPUS", bits = null, bitrate = 184)
+        assertEquals("OPUS 192k", albumLabel(listOf(glaciar, deshielo))) // 191.5 rounds up
+        val flac = track("/m/1.flac", "f")
+        assertEquals("OPUS 192k", albumLabel(listOf(glaciar, deshielo, flac))) // the FLAC's bitrate stays out
+        assertEquals("OPUS", albumLabel(listOf(glaciar.copy(bitrate = 0))))
+    }
+
+    @Test
+    fun trackLabelOnlyWhenTheCodecOrTheLosslessFormatDiffers() {
+        val album = "OPUS 192k"
+        assertEquals(null, trackLabel(track("/h/1.opus", "g", codec = "OPUS", bits = null, bitrate = 160), album)) // lossy: codec only
+        assertEquals("VORBIS 96k", trackLabel(track("/h/2.ogg", "c", codec = "VORBIS", bits = null, bitrate = 96), album))
+        assertEquals("FLAC 16-bit/44.1kHz", trackLabel(track("/h/3.flac", "f"), album))
+        assertEquals(null, trackLabel(track("/s/1.flac", "s"), "FLAC 16-bit/44.1kHz"))
+        assertEquals("FLAC 24-bit/96kHz", trackLabel(track("/s/2.flac", "t", bits = 24, sampleRate = 96000), "FLAC 16-bit/44.1kHz"))
+        assertEquals("MP3 320k", trackLabel(track("/s/3.mp3", "m", codec = "MP3", bits = null, bitrate = 320), "FLAC 16-bit/44.1kHz"))
+    }
+
+    @Test
     fun durations() {
         assertEquals("0:05", duration(5_000))
         assertEquals("3:57", duration(237_400))

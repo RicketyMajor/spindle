@@ -199,7 +199,7 @@ Igual que Bare:
   [reproducir] [aleatorio] [+ cola] [notas]
 ```
 
-- El indicador técnico se muestra a nivel de álbum (y por pista si varía): `[FLAC 24-bit/96kHz]`, `[OPUS 160k]`, `[MP3 320k]`, `[AAC 128k]`.
+- El indicador técnico se muestra a nivel de álbum (y por pista si varía): `[FLAC 24-bit/96kHz]`, `[OPUS 160k]`, `[MP3 320k]`, `[AAC 128k]`. Con pérdida, el álbum muestra el bitrate promedio de su códec y una pista solo "varía" si es de otro códec; su bitrate propio se ve en `info`.
 - `notas` aparece solo si existe `notes.md` en la carpeta del álbum.
 - Las pistas con recorte muestran `✂` junto a la duración.
 - Mantener presionada una pista: `reproducir a continuación` · `agregar al final de la cola` · `agregar a lista…` · `recortar` · `info`.

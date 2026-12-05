@@ -2,6 +2,7 @@ package dev.ricketymajor.spindle.library
 
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ES_CL: Locale = Locale.forLanguageTag("es-CL")
 private val LOSSLESS = setOf("FLAC", "ALAC", "WAV")
@@ -16,11 +17,31 @@ fun techLabel(t: Track): String = when {
     else -> "${t.codec} ${khz(t.sampleRate)}"
 }
 
-/** The most common label of an album; a tie goes to the first track's. */
+/**
+ * The album's label: its most common codec (a tie goes to the first track's). Lossy codecs show that codec's average
+ * bitrate (`OPUS 192k`), lossless ones their most common full label (decision 14, amended 2026-11-09).
+ */
 fun albumLabel(tracks: List<Track>): String {
-    val labels = tracks.map(::techLabel)
+    val codecs = tracks.groupingBy { it.codec }.eachCount()
+    val codec = tracks.maxBy { codecs.getValue(it.codec) }.codec // maxBy keeps the first of equal maxima
+    val same = tracks.filter { it.codec == codec }
+    if (codec !in LOSSLESS) {
+        val kbps = same.filter { it.bitrate > 0 }.map { it.bitrate }.average()
+        return if (kbps.isNaN()) codec else "$codec ${kbps.roundToInt()}k"
+    }
+    val labels = same.map(::techLabel)
     val counts = labels.groupingBy { it }.eachCount()
-    return labels.maxBy { counts.getValue(it) } // maxBy keeps the first of equal maxima
+    return labels.maxBy { counts.getValue(it) }
+}
+
+/** The grey per-track line: only for another codec, or a lossless track whose format differs. Lossy bitrates live in `info`. */
+fun trackLabel(t: Track, album: String): String? {
+    val label = techLabel(t)
+    return when {
+        t.codec != album.substringBefore(' ') -> label
+        t.codec in LOSSLESS && label != album -> label
+        else -> null
+    }
 }
 
 /** `3:57`, `42:39`, `1:02:03`. */

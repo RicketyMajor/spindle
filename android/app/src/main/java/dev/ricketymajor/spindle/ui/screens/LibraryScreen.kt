@@ -38,7 +38,7 @@ import dev.ricketymajor.spindle.library.filterWords
 import dev.ricketymajor.spindle.library.info
 import dev.ricketymajor.spindle.library.scanning
 import dev.ricketymajor.spindle.library.search
-import dev.ricketymajor.spindle.library.techLabel
+import dev.ricketymajor.spindle.library.trackLabel
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.Tui
 import dev.ricketymajor.spindle.ui.tui.TuiButton
@@ -139,7 +139,7 @@ fun lines(screen: Screen, c: Catalog, query: String, root: File, order: AlbumOrd
                 add(Line(
                     "${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}",
                     trailing = duration(t.durationMs),
-                    secondary = techLabel(t).takeIf { it != label }?.let { "[$it]" }, // decision 14
+                    secondary = trackLabel(t, label)?.let { "[$it]" }, // decision 14
                 ) { go(Screen.Info(t.path), "") })
             }
         }
