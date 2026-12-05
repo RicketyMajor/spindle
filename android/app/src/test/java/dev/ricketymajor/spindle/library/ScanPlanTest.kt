@@ -25,6 +25,27 @@ class ScanPlanTest {
     }
 
     @Test
+    fun stampsMatchTheFileApi() {
+        val root = tmp.newFolder("Biblioteca")
+        val audio = listOf("A/2019 - B/01 uno.flac", "A/2019 - B/CD2/02 dos.opus", "C/x.m4a").mapIndexed { i, rel ->
+            File(root, rel).apply {
+                parentFile!!.mkdirs()
+                writeText("x".repeat(i + 1))
+                setLastModified(1_700_000_000_123L + i * 1_001L)
+            }
+        }
+        File(root, "C/.stfolder/y.flac").apply { parentFile!!.mkdirs(); writeText("x") }
+        File(root, "C/cover.png").writeText("x")
+        val expected = audio.map { FileStamp(it.path, it.length(), it.lastModified()) }.sortedBy { it.path }
+        assertEquals(expected, listAudioFiles(root).sortedBy { it.path })
+    }
+
+    @Test
+    fun missingRootIsEmpty() {
+        assertEquals(emptyList<FileStamp>(), listAudioFiles(File(tmp.root, "no-existe")))
+    }
+
+    @Test
     fun plansOnlyWhatChanged() {
         val same = FileStamp("/l/a.flac", 1, 1)
         val changed = FileStamp("/l/b.flac", 2, 2)

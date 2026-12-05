@@ -1,22 +1,43 @@
 package dev.ricketymajor.spindle.library
 
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 /** SPEC 5.9. */
 val AUDIO_EXTENSIONS = setOf("flac", "mp3", "opus", "ogg", "m4a", "wav")
 
-/** Audio under [root], skipping dot entries (Syncthing's `.stfolder`, `.stversions`) and `*.sync-conflict-*`. */
-fun findAudioFiles(root: File): List<File> = root.walkTopDown()
-    .onEnter { it == root || !it.name.startsWith(".") }
-    .filter {
-        it.isFile && !it.name.startsWith(".") && ".sync-conflict-" !in it.name && it.extension.lowercase() in AUDIO_EXTENSIONS
-    }
-    .toList()
+/**
+ * Audio under [root] with size and date, skipping dot entries (Syncthing's `.stfolder`, `.stversions`) and
+ * `*.sync-conflict-*`. One attribute read per entry: on `/sdcard` (FUSE) every `File.isFile`/`length`/`lastModified`
+ * is its own syscall (~0.3 ms each), which made the unchanged rescan miss 3 s (F1 Task 19).
+ * Unreadable or missing folders are skipped, like `File.walkTopDown` did.
+ */
+fun listAudioFiles(root: File): List<FileStamp> {
+    val found = ArrayList<FileStamp>()
+    val start = root.toPath()
+    Files.walkFileTree(start, object : SimpleFileVisitor<Path>() {
+        override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+            if (dir != start && dir.fileName.toString().startsWith(".")) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
 
-fun stampOf(file: File) = FileStamp(file.path, file.length(), file.lastModified())
+        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            val name = file.fileName.toString()
+            if (attrs.isRegularFile && !name.startsWith(".") && ".sync-conflict-" !in name &&
+                name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+            ) {
+                found += FileStamp(file.toString(), attrs.size(), attrs.lastModifiedTime().toMillis())
+            }
+            return FileVisitResult.CONTINUE
+        }
 
-/** [findAudioFiles] with sizes and dates. The scanner calls the two halves apart to time them. */
-fun listAudioFiles(root: File): List<FileStamp> = findAudioFiles(root).map(::stampOf)
+        override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+    })
+    return found
+}
 
 data class ScanPlan(val toRead: List<FileStamp>, val toDelete: List<String>)
 

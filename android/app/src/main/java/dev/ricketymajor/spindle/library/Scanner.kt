@@ -40,11 +40,9 @@ class Scanner(private val root: File, private val dao: TrackDao) {
             var mark = t0
             fun lap(): Long = SystemClock.elapsedRealtime().let { now -> (now - mark).also { mark = now } }
             try {
-                // Phases timed apart for Task 19 (unchanged rescan > 3 s); measure before optimizing.
-                val found = findAudioFiles(root)
+                // Phases timed apart for Task 19 (unchanged rescan < 3 s). `walk` includes each file's stat.
+                val files = listAudioFiles(root)
                 val walkMs = lap()
-                val files = found.map(::stampOf)
-                val statMs = lap()
                 val indexed = dao.stamps()
                 val dbMs = lap()
                 val plan = planScan(files, indexed, full)
@@ -64,7 +62,7 @@ class Scanner(private val root: File, private val dao: TrackDao) {
                 Log.i(
                     TAG,
                     "scan archivos=${files.size} leídos=${read.size} borrados=${plan.toDelete.size} errores=$errors " +
-                        "ms=${SystemClock.elapsedRealtime() - t0} walk=$walkMs stat=$statMs db=$dbMs diff=$diffMs read=$readMs write=$writeMs",
+                        "ms=${SystemClock.elapsedRealtime() - t0} walk=$walkMs db=$dbMs diff=$diffMs read=$readMs write=$writeMs",
                 )
             } catch (e: CancellationException) {
                 throw e
