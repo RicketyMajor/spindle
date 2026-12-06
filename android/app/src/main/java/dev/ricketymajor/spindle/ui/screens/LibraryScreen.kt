@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -157,8 +156,10 @@ private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Sc
 
 @Composable
 fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit, onReindex: () -> Unit) {
+    // ponytail: the manifest's configChanges keeps both across rotation/theme/font; after process death both reset
+    // together (a saved filter over a reset stack turned the root into a search). rememberSaveable both if that bites.
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
     val prefs = LocalContext.current.getSharedPreferences("spindle", Context.MODE_PRIVATE)
     var order by remember { mutableStateOf(AlbumOrder.entries.getOrElse(prefs.getInt("orden_albumes", 0)) { AlbumOrder.TITLE }) }
