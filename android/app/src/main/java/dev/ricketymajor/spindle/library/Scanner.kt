@@ -47,7 +47,9 @@ class Scanner(private val root: File, private val dao: TrackDao) {
                 val dbMs = lap()
                 val plan = planScan(files, indexed, full)
                 val diffMs = lap()
-                val (read, errors) = readTracks(root, plan.toRead) { done -> _state.value = ScanState.Running(done, plan.toRead.size) }
+                val (read, errors) = readTracks(root, plan.toRead) { done ->
+                    if (plan.showsProgress) _state.value = ScanState.Running(done, plan.toRead.size)
+                }
                 val readMs = lap()
                 if (read.isNotEmpty() || plan.toDelete.isNotEmpty()) dao.apply(read, plan.toDelete)
                 val writeMs = lap()

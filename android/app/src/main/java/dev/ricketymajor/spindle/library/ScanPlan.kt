@@ -39,7 +39,8 @@ fun listAudioFiles(root: File): List<FileStamp> {
     return found
 }
 
-data class ScanPlan(val toRead: List<FileStamp>, val toDelete: List<String>)
+/** [showsProgress]: `indexando n/N` only on the first scan and on `:reindexar`; later scans are silent (decision 10). */
+data class ScanPlan(val toRead: List<FileStamp>, val toDelete: List<String>, val showsProgress: Boolean)
 
 /**
  * Reads [toRead] into tracks; also returns how many TagLib couldn't read. [progress] gets the done count every 50 files.
@@ -66,5 +67,6 @@ fun planScan(files: List<FileStamp>, indexed: List<FileStamp>, full: Boolean = f
     return ScanPlan(
         toRead = if (full) files else files.filter { known[it.path] != it },
         toDelete = indexed.map { it.path }.filter { it !in present },
+        showsProgress = full || indexed.isEmpty(),
     )
 }

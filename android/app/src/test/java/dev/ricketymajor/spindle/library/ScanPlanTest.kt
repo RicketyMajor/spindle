@@ -1,6 +1,8 @@
 package dev.ricketymajor.spindle.library
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -63,6 +65,7 @@ class ScanPlanTest {
         val plan = planScan(listOf(same, changed, new), listOf(same, FileStamp("/l/b.flac", 2, 1), FileStamp("/l/gone.flac", 9, 9)))
         assertEquals(listOf(changed, new), plan.toRead)
         assertEquals(listOf("/l/gone.flac"), plan.toDelete)
+        assertFalse(plan.showsProgress) // decision 10: after the first scan, scans are silent
     }
 
     @Test
@@ -70,5 +73,11 @@ class ScanPlanTest {
         val a = FileStamp("/l/a.flac", 1, 1)
         assertEquals(listOf(a), planScan(listOf(a), listOf(a), full = true).toRead)
         assertEquals(emptyList<FileStamp>(), planScan(listOf(a), listOf(a)).toRead)
+        assertTrue(planScan(listOf(a), listOf(a), full = true).showsProgress) // `:reindexar`
+    }
+
+    @Test
+    fun firstScanShowsProgress() {
+        assertTrue(planScan(listOf(FileStamp("/l/a.flac", 1, 1)), emptyList()).showsProgress)
     }
 }
