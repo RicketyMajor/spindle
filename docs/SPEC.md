@@ -280,7 +280,7 @@ Igual que Bare:
 - **Escaneo incremental** por `(ruta, tamaño, fecha de modificación)`. Se dispara:
   - al abrir la app (en segundo plano);
   - al volver a la app si pasaron más de 10 minutos;
-  - con `reindexar` en ajustes.
+  - con `:reindexar` escrito en la raíz (relee todos los archivos).
 - **Etiquetas a leer:** título, artista, artista del álbum, álbum, número de pista y disco, año o fecha, género (multivalor; separar solo por `;`, porque `/` aparece dentro de géneros reales como "R&B/Soul"), compositor, IDs de MusicBrainz, ID de YouTube, ReplayGain, portada incrustada y letra. La portada y la letra no se leen en F1: no hay dónde mostrarlas hasta E5 y F6.
 - **Datos técnicos:** códec, frecuencia de muestreo, profundidad de bits, tasa de bits, canales y duración.
 - **Lector de etiquetas: TagLib.** Lo usan Auxio y PixelPlayer (14.1). Claude Code elige la forma de integrarlo (la de Auxio, la de PixelPlayer u otro binding de TagLib para Android) y lo documenta en un ADR. Requisito: soportar los seis formatos anteriores.
