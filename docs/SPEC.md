@@ -298,12 +298,12 @@ Igual que Bare:
 
 ## 6. Spindle Station (PC)
 
-Herramienta de línea de comandos en Python que convierte enlaces y pedidos en música bien etiquetada dentro de `Biblioteca/`. **Se construye sobre beets-ytimport** (14.2), un plugin de beets que ya combina yt-dlp, ytmusicapi y beets y evita recodificar. No hay que escribir ese pegamento desde cero.
+Herramienta de línea de comandos en Python que convierte enlaces y pedidos en música bien etiquetada dentro de `Biblioteca/`. **Se construye sobre yt-dlp y beets** (ADR-007): beets-ytimport no cubre SponsorBlock, la portada cuadrada ni los álbumes de YouTube Music, y queda como referencia (14.2).
 
 ### 6.1 Entorno
 
 - Python 3.12 o superior, instalada como herramienta (`pipx` o `uv tool`).
-- Dependencias: `beets` con `beets-ytimport` y otros plugins, `yt-dlp`, `ytmusicapi` y el binario `ffmpeg`.
+- Dependencias: `beets` con sus plugins, `yt-dlp`, `ytmusicapi`, `mutagen` y el binario `ffmpeg` (ADR-007).
 - **Windows 10/11 nativo es la plataforma principal** (ffmpeg con `winget`). Debe funcionar igual en Linux. No requiere WSL ni Docker.
 - Configuración en `station.toml` (rutas de `staging/`, `Biblioteca/` y `Datos/`; opciones de descarga) más la `config.yaml` de beets que genera Station.
 - Antes de cada lote, actualizar yt-dlp: YouTube cambia a menudo y una versión vieja falla.
@@ -404,7 +404,7 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
 | F0 Esqueleto | Repo con `android/` y `station/`, `CLAUDE.md`, licencia GPL-3.0, build, instalación por ADB, `docs/DISPOSITIVO.md`. Clonar las referencias de la sección 14 en `refs/` y escribir `docs/referencias.md`. Biblioteca de prueba generada con ffmpeg (varios formatos, géneros, una recopilación, un álbum con `notes.md`) | La app se instala, obtiene acceso a archivos y lista las carpetas de la biblioteca de prueba; el usuario aprobó el plan de reutilización |
 | F1 Biblioteca | Indexación incremental con TagLib, navegación estilo iPod completa, filtro al escribir, vista de álbum con indicador técnico | Navegar la biblioteca de prueba por los 4 recorridos (artistas, álbumes, canciones, géneros; `listas` llega con las M3U8 en F4); cumplir las metas de rendimiento |
 | F2 Reproducción | Servicio Media3, contexto, cola, aleatorio, repetir (todo / una pista), parada definitiva, retomar en pausa, controles de bloqueo y Bluetooth, foco de audio, sin cortes entre pistas, sacar un disco al azar | Con la pantalla apagada, un álbum suena completo y se detiene; los audífonos pausan; Bare muestra la línea `▶` |
-| F3 Station v1 | beets-ytimport configurado, `bajar`, `importar`, `revisar`, `estado`; guía y configuración de Syncthing | De punta a punta: un enlace de YouTube termina etiquetado, con portada cuadrada, sin la parte hablada, y suena en el teléfono |
+| F3 Station v1 | yt-dlp + beets (ADR-007), `bajar`, `importar`, `revisar`, `estado`; guía y configuración de Syncthing | De punta a punta: un enlace de YouTube termina etiquetado, con portada cuadrada, sin la parte hablada, y suena en el teléfono |
 | F4 Datos de usuario | Listas M3U8 (y el recorrido `listas`), estadísticas, recortes no destructivos, exportar/importar, `notes.md` | Reinstalar la app conserva listas, conteos y recortes vía `Datos/` |
 | F5 Pedidos | Destino de Compartir, `station pedidos`, `pedidos-hechos.txt`, tarea programada de madrugada | `♪ pedir a Spindle` en la noche → la canción está en el teléfono a la mañana siguiente |
 | F6 Pulido | Temporizador para dormir, ReplayGain, letras, `recortar`/`aplicar-recortes` definitivos, revisión de batería | Revisión final con el usuario |
@@ -464,7 +464,7 @@ No se hace fork de un reproductor completo: todos los candidatos traen una inter
 
 | Proyecto | Licencia | Qué tomar |
 |---|---|---|
-| [beets-ytimport](https://github.com/mgoltzsche/beets-ytimport) | Apache-2.0 | **Base de Station:** plugin de beets que descarga con yt-dlp, usa ytmusicapi, prefiere Opus/M4A sin recodificar y tiene modo silencioso con respaldo "as-is". Station lo envuelve, lo configura y agrega pedidos, recortes y revisión |
+| [beets-ytimport](https://github.com/mgoltzsche/beets-ytimport) | Apache-2.0 | **Referencia de Station** (ADR-007: Station usa yt-dlp y beets directo): plugin de beets que descarga con yt-dlp, usa ytmusicapi, prefiere Opus/M4A sin recodificar y tiene modo silencioso con respaldo "as-is". Se toman ideas de sus opciones de yt-dlp e importación |
 | [beets](https://github.com/beetbox/beets) | MIT | Organizador y autoetiquetado (MusicBrainz), plugins de portadas, géneros y ReplayGain |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | Descarga, SponsorBlock (`music_offtopic`), metadatos y miniaturas |
 | [ytmusicapi](https://github.com/sigma67/ytmusicapi) | Verificar | Búsqueda en YouTube Music con metadatos de álbum, para los pedidos de texto (E7) |

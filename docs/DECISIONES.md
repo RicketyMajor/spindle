@@ -83,3 +83,22 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
   - Son unas 80 líneas propias, de menos de 0,5 ms por archivo.
   - Límite: un `.ogg` se rotula como Vorbis por su extensión. Opus dentro de `.ogg` saldría mal, pero Station lo escribe como `.opus`.
   - Si el encabezado no se entiende, el indicador queda sin bits (`[FLAC 44.1kHz]`).
+
+## ADR-007 — Station sobre yt-dlp y beets, sin beets-ytimport
+
+- **Contexto:** la SPEC (6 y 14.2) pedía construir Station sobre beets-ytimport. Revisado en `refs/beets-ytimport` (`68b7b29`, 2026-07-05):
+  - está pensado para importar los "me gusta" de YouTube Music (OAuth) y baja todo como sencillos a `singles/`;
+  - no expone SponsorBlock (SPEC 6.3 pide quitar `music_offtopic`);
+  - no recorta la miniatura a cuadrado;
+  - deja como género la categoría de YouTube ("Music");
+  - no maneja bien los álbumes de YouTube Music;
+  - por debajo es una capa delgada sobre las opciones de yt-dlp.
+- **Decisión:** Station usa directamente la API de Python de yt-dlp, para bajar con las opciones de la SPEC 6.3, y beets como librería (`config.yaml` generada por Station, importación silenciosa con respaldo `asis`, rutas de la SPEC 4.2, `fetchart`, `embedart`, `lastgenre`). Las etiquetas finales (`YT_ID` incluido, sin el género de YouTube) las escribe Station con mutagen antes de importar. De beets-ytimport (Apache-2.0) se toman ideas, no código; si se llega a copiar algo, va a `THIRD_PARTY_NOTICES.md`. Diseño: `docs/diseno/F3.md`.
+- **Alternativas:**
+  - *beets-ytimport con parches:* un fork del plugin o reemplazar en tiempo de ejecución sus opciones de yt-dlp. Frágil, y aun así habría que escribir el recorte, el género y los álbumes.
+  - *beets-yt-dlp o ytbdl:* el mismo problema; quedan como referencia.
+  - *Solo yt-dlp, sin beets:* se pierden el autoetiquetado con MusicBrainz, las plantillas de rutas y `fetchart` y `lastgenre`.
+- **Consecuencias:**
+  - Station tiene su propio pegamento: unas 300 líneas en módulos chicos (`config`, `naming`, `search`, `download`, `tags`, `importer`), probadas con pytest y sin red.
+  - Las dependencias quedan fijadas en `station/uv.lock`: `yt-dlp`, `beets[fetchart,embedart,lastgenre]`, `ytmusicapi` y `mutagen`.
+  - yt-dlp se actualiza con `uv tool upgrade spindle-station`.
