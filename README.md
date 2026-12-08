@@ -7,4 +7,8 @@ Reproductor de música local para Android, sin algoritmos. Se navega como un iPo
 
 Especificación completa: [`docs/SPEC.md`](docs/SPEC.md).
 
+## Estado
+
+F0 (esqueleto) y F1 (biblioteca: indexación con TagLib, navegación por artistas, álbumes, canciones y géneros, filtro al escribir, vista de álbum con indicador técnico) están listas. Próximo: Station (bajar e importar música) y F2, la reproducción.
+
 Licencia: [GPL-3.0](LICENSE).
