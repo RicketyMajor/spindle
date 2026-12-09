@@ -5,7 +5,12 @@ description = "Spindle Station: baja, etiqueta y organiza música para Spindle"
 readme = "README.md"
 license = "GPL-3.0-only"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "beets[fetchart,embedart,lastgenre]>=2.14.1",
+    "mutagen>=1.48.1",
+    "yt-dlp[default,deno]>=2026.10.26",
+    "ytmusicapi>=1.12.3",
+]
 
 [project.scripts]
 station = "station.cli:main"
