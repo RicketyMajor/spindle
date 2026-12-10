@@ -2,11 +2,15 @@
 import argparse
 import sys
 import time
+from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 
 from station import importer
 from station.config import ConfigError, load
+from station.download import ToolMissing, download, require_ffmpeg
+from station.naming import name_batch
+from station.tags import write_tags
 
 PLUGINS_IN_USE = importer.PLUGINS
 
@@ -18,6 +22,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
     imp = sub.add_parser("importar", help="importa una carpeta (o lo que quedó en staging) a la biblioteca")
     imp.add_argument("carpeta", nargs="?", type=Path)
+    baj = sub.add_parser("bajar", help="baja de YouTube y lo importa")
+    baj.add_argument("--tal-cual", action="store_true", help="videos sin datos de música: el título tal cual y el canal como artista")
+    baj.add_argument("objetivo", nargs="+", help="enlaces (o un texto para buscar)")
     return parser
 
 
@@ -57,6 +64,44 @@ def cmd_importar(cfg, args) -> int:
     return run_import(cfg, folders, {})
 
 
+def batch_folder(cfg) -> Path:
+    return cfg.staging / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+
+
+def stage(batch: Path, infos: list[dict], as_is: bool) -> dict[str, str]:
+    """Tags each download and sorts it into sencillos/ or albumes/ for beets. Returns {yt_id: review reason}."""
+    reasons = {}
+    for info, track in zip(infos, name_batch(infos, as_is=as_is)):
+        path = Path(info["filepath"])
+        write_tags(path, track)
+        target = batch / ("sencillos" if track.single else "albumes")
+        target.mkdir(parents=True, exist_ok=True)
+        path.replace(target / path.name)
+        if track.review:
+            reasons[track.yt_id] = track.review
+    return reasons
+
+
+def cmd_bajar(cfg, args) -> int:
+    try:
+        require_ffmpeg()
+    except ToolMissing as e:
+        print(f"station: {e}", file=sys.stderr)
+        return 2
+    urls = list(args.objetivo)
+    batch = batch_folder(cfg)
+    got = download(urls, batch, cfg.archive)
+    if got.skipped:
+        print(f"{got.skipped} ya {'estaba' if got.skipped == 1 else 'estaban'}")
+    if got.errors:
+        print(f"{plural(len(got.errors), 'falló', 'fallaron')}:")
+        print("\n".join(f"  {e}" for e in got.errors))
+    if not got.infos:
+        return 1 if got.errors else 0
+    code = run_import(cfg, [batch], stage(batch, got.infos, args.tal_cual))
+    return 1 if got.errors else code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -70,4 +115,4 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if created:
         print(f"creé {cfg.root / 'station.toml'} con los valores por defecto")
-    return {"importar": cmd_importar}[args.command](cfg, args)
+    return {"importar": cmd_importar, "bajar": cmd_bajar}[args.command](cfg, args)

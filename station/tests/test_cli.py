@@ -39,3 +39,29 @@ def test_bad_config_is_a_clear_error(tmp_path, capsys):
     (tmp_path / "station.toml").write_text("x = 1\n", encoding="utf-8")
     assert cli.main(["--config", str(tmp_path / "station.toml"), "importar"]) == 2
     assert "clave desconocida" in capsys.readouterr().err
+
+
+def test_bajar_tags_and_imports(tmp_path, audio, capsys, monkeypatch):
+    from station.download import Downloaded
+
+    monkeypatch.setattr(cli, "PLUGINS_IN_USE", [])
+    monkeypatch.setattr(cli, "require_ffmpeg", lambda: None)
+
+    def fake(urls, batch, archive):
+        a = audio("Desafinado [d1].opus", batch)
+        v = audio("Snowman [FXIyse1sFnc].opus", batch)
+        return Downloaded(infos=[
+            {"id": "d1", "filepath": str(a), "track": "Desafinado", "album": "Getz/Gilberto", "artists": ["Stan Getz"],
+             "release_date": "19640301", "playlist_id": "OLAK5uy_x", "playlist_index": 2},
+            {"id": "FXIyse1sFnc", "filepath": str(v), "title": "Snowman (Earthbound) Cool Jazz Cover - The Consouls",
+             "channel": "The Consouls", "upload_date": "20210305"},
+        ], errors=["ERROR: [youtube] zzz: Video unavailable"], skipped=1)
+
+    monkeypatch.setattr(cli, "download", fake)
+    code = cli.main(["--config", str(tmp_path / "station.toml"), "bajar", "https://music.youtube.com/playlist?list=OLAK5uy_x"])
+    out = capsys.readouterr().out
+    assert code == 1  # one video failed
+    assert "2 pistas en biblioteca" in out and "1 ya estaba" in out and "1 falló" in out and "Video unavailable" in out
+    lib = tmp_path / "Biblioteca"
+    assert (lib / "Stan Getz" / "1964 - Getz Gilberto" / "02 Desafinado.opus").exists()  # beets replaces "/"
+    assert (lib / "The Consouls" / "Sencillos" / "Snowman (Earthbound) Cool Jazz Cover - The Consouls.opus").exists()
