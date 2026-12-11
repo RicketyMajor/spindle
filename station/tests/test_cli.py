@@ -63,5 +63,5 @@ def test_bajar_tags_and_imports(tmp_path, audio, capsys, monkeypatch):
     assert code == 1  # one video failed
     assert "2 pistas en biblioteca" in out and "1 ya estaba" in out and "1 falló" in out and "Video unavailable" in out
     lib = tmp_path / "Biblioteca"
-    assert (lib / "Stan Getz" / "1964 - Getz Gilberto" / "02 Desafinado.opus").exists()  # beets replaces "/"
+    assert (lib / "Stan Getz" / "1964 - Getz_Gilberto" / "02 Desafinado.opus").exists()  # beets: path_sep_replace "_"
     assert (lib / "The Consouls" / "Sencillos" / "Snowman (Earthbound) Cool Jazz Cover - The Consouls.opus").exists()
