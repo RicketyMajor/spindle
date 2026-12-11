@@ -65,3 +65,22 @@ def test_bajar_tags_and_imports(tmp_path, audio, capsys, monkeypatch):
     lib = tmp_path / "Biblioteca"
     assert (lib / "Stan Getz" / "1964 - Getz_Gilberto" / "02 Desafinado.opus").exists()  # beets: path_sep_replace "_"
     assert (lib / "The Consouls" / "Sencillos" / "Snowman (Earthbound) Cool Jazz Cover - The Consouls.opus").exists()
+
+
+def test_bajar_text_searches_and_downloads_the_pick(tmp_path, capsys, monkeypatch):
+    import json
+    from pathlib import Path
+
+    from station.download import Downloaded
+
+    results = json.loads((Path(__file__).parent / "data" / "songs.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(cli, "require_ffmpeg", lambda: None)
+    monkeypatch.setattr(cli, "search_songs", lambda q: results if q == "jobim wave" else [])
+    monkeypatch.setattr(cli, "read", lambda prompt: "2")
+    seen = []
+    monkeypatch.setattr(cli, "download", lambda urls, batch, archive: seen.append(urls) or Downloaded())
+    assert cli.main(["--config", str(tmp_path / "station.toml"), "bajar", "jobim", "wave"]) == 0
+    assert seen == [["https://music.youtube.com/watch?v=v3"]]
+    assert "1  Wave · Antônio Carlos Jobim · Wave · 1967 · 2:52" in capsys.readouterr().out
+    assert cli.main(["--config", str(tmp_path / "station.toml"), "bajar", "nada"]) == 1
+    assert 'sin resultados para "nada"' in capsys.readouterr().out

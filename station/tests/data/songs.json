@@ -1,0 +1,6 @@
+[
+  {"resultType": "song", "videoId": "v1", "title": "Wave", "artists": [{"name": "Antônio Carlos Jobim", "id": "a"}], "album": null, "duration": "2:55", "duration_seconds": 175},
+  {"resultType": "song", "videoId": "v2", "title": "Wave", "artists": [{"name": "Antônio Carlos Jobim", "id": "a"}], "album": {"name": "Wave", "id": "MPREb_1"}, "year": "1967", "duration": "2:52", "duration_seconds": 172},
+  {"resultType": "song", "videoId": "v3", "title": "Wave (Live)", "artists": [{"name": "Tom Jobim", "id": "b"}, {"name": "Miúcha", "id": "c"}], "album": {"name": "Ao Vivo", "id": "MPREb_2"}, "duration": "4:01", "duration_seconds": 241},
+  {"resultType": "song", "videoId": "v4", "title": "Wave", "artists": [{"name": "Elis Regina", "id": "d"}], "album": {"name": "Elis", "id": "MPREb_3"}, "duration": "3:10", "duration_seconds": 190}
+]

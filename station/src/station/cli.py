@@ -10,9 +10,11 @@ from station import importer
 from station.config import ConfigError, load
 from station.download import ToolMissing, download, require_ffmpeg
 from station.naming import name_batch
+from station.search import line, pick, rank, search_songs
 from station.tags import write_tags
 
 PLUGINS_IN_USE = importer.PLUGINS
+read = input  # tests replace it
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -88,9 +90,21 @@ def cmd_bajar(cfg, args) -> int:
     except ToolMissing as e:
         print(f"station: {e}", file=sys.stderr)
         return 2
-    urls = list(args.objetivo)
+    targets = [t for t in args.objetivo if t.startswith("http")]
+    if len(targets) != len(args.objetivo):  # a text request: the words are one query
+        query = " ".join(t for t in args.objetivo if not t.startswith("http"))
+        choices = rank(search_songs(query))
+        if not choices:
+            print(f'sin resultados para "{query}"')
+            return 1
+        for i, c in enumerate(choices, 1):
+            print(line(i, c))
+        chosen = pick(choices, read=read)
+        if chosen is None:
+            return 1
+        targets.append(chosen.url)
     batch = batch_folder(cfg)
-    got = download(urls, batch, cfg.archive)
+    got = download(targets, batch, cfg.archive)
     if got.skipped:
         print(f"{got.skipped} ya {'estaba' if got.skipped == 1 else 'estaban'}")
     if got.errors:
