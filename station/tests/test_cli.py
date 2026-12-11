@@ -84,3 +84,13 @@ def test_bajar_text_searches_and_downloads_the_pick(tmp_path, capsys, monkeypatc
     assert "1  Wave · Antônio Carlos Jobim · Wave · 1967 · 2:52" in capsys.readouterr().out
     assert cli.main(["--config", str(tmp_path / "station.toml"), "bajar", "nada"]) == 1
     assert 'sin resultados para "nada"' in capsys.readouterr().out
+
+
+def test_bajar_warns_when_ytdlp_is_old(tmp_path, capsys, monkeypatch):
+    from station.download import Downloaded
+
+    monkeypatch.setattr(cli, "YTDLP_VERSION", "2020.01.01")
+    monkeypatch.setattr(cli, "require_ffmpeg", lambda: None)
+    monkeypatch.setattr(cli, "download", lambda urls, batch, archive: Downloaded())
+    assert cli.main(["--config", str(tmp_path / "station.toml"), "bajar", "https://x"]) == 0
+    assert "actualiza con: uv tool upgrade spindle-station" in capsys.readouterr().out

@@ -2,11 +2,14 @@
 import argparse
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from importlib.metadata import version
 from pathlib import Path
 
+from yt_dlp.version import __version__ as YTDLP_VERSION
+
 from station import importer
+from station.ages import old_ytdlp_warning
 from station.config import ConfigError, load
 from station.download import ToolMissing, download, require_ffmpeg
 from station.naming import name_batch
@@ -85,6 +88,9 @@ def stage(batch: Path, infos: list[dict], as_is: bool) -> dict[str, str]:
 
 
 def cmd_bajar(cfg, args) -> int:
+    warning = old_ytdlp_warning(YTDLP_VERSION, date.today())
+    if warning:
+        print(warning)
     try:
         require_ffmpeg()
     except ToolMissing as e:
