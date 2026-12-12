@@ -69,7 +69,7 @@ class _Collect(PostProcessor):
         self.sink = sink
 
     def run(self, info):
-        self.sink.append(info)
+        self.sink.append(dict(info))  # yt-dlp later pops the keys shared with the parent info from this dict
         print(f"bajada: {info.get('title')}")
         return [], info
 

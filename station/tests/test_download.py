@@ -36,3 +36,12 @@ def test_log_counts_archive_skips_and_errors():
     log.debug("[download]  45.0% of 3MiB")
     log.error("ERROR: [youtube] xyz: Video unavailable")
     assert (log.skipped, log.errors) == (1, ["ERROR: [youtube] xyz: Video unavailable"])
+
+
+def test_collect_keeps_a_copy():
+    """yt-dlp pops the keys shared with the parent info after each format (YoutubeDL "Remove copied info")."""
+    sink: list[dict] = []
+    info = {"id": "abc", "title": "Wave", "filepath": "x.opus"}
+    download._Collect(sink).run(info)
+    info.clear()
+    assert sink == [{"id": "abc", "title": "Wave", "filepath": "x.opus"}]
