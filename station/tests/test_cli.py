@@ -65,6 +65,7 @@ def test_bajar_tags_and_imports(tmp_path, audio, capsys, monkeypatch):
     lib = tmp_path / "Biblioteca"
     assert (lib / "Stan Getz" / "1964 - Getz_Gilberto" / "02 Desafinado.opus").exists()  # beets: path_sep_replace "_"
     assert (lib / "The Consouls" / "Sencillos" / "Snowman (Earthbound) Cool Jazz Cover - The Consouls.opus").exists()
+    assert list((tmp_path / "staging").iterdir()) == []  # the batch's empty folders are gone
 
 
 def test_bajar_text_searches_and_downloads_the_pick(tmp_path, capsys, monkeypatch):

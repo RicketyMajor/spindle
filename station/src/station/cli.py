@@ -116,10 +116,16 @@ def cmd_bajar(cfg, args) -> int:
     if got.errors:
         print(f"{plural(len(got.errors), 'falló', 'fallaron')}:")
         print("\n".join(f"  {e}" for e in got.errors))
-    if not got.infos:
-        return 1 if got.errors else 0
-    code = run_import(cfg, [batch], stage(batch, got.infos, args.tal_cual))
+    code = run_import(cfg, [batch], stage(batch, got.infos, args.tal_cual)) if got.infos else 0
+    prune(batch)
     return 1 if got.errors else code
+
+
+def prune(folder: Path) -> None:
+    """Removes the batch's empty folders; whatever beets skipped stays for the user."""
+    for d in sorted((p for p in folder.rglob("*") if p.is_dir()), reverse=True) + [folder]:
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
 
 
 def main(argv: list[str] | None = None) -> int:
