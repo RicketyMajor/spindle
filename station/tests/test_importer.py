@@ -56,3 +56,22 @@ def test_review_reasons(tmp_path, audio):
     flag_review(cfg, since, {"y2": VIDEO_TITLE})
     lib = Library(str(cfg.state / "library.db"), str(cfg.biblioteca))
     assert sorted(i.get("station_revisar") for i in lib.items()) == ["sin coincidencia", VIDEO_TITLE]
+
+
+def test_review_writes_db_tags_to_as_is_files(tmp_path, audio):
+    """beets writes tags on import only when it applies a match: as-is files would miss lastgenre's genres."""
+    import mutagen
+    from beets.library import Library
+
+    cfg, _ = load(tmp_path / "station.toml")
+    batch = cfg.staging / "lote"
+    write_tags(audio("a.opus", batch / "albumes"), Track("A", "B", "B", "C", None, 2000, "y1", None))
+    since = time.time()
+    import_batch(cfg, batch, plugins=[])
+    lib = Library(str(cfg.state / "library.db"), str(cfg.biblioteca))
+    item = next(iter(lib.items()))
+    item.genres = ["Bossa Nova", "Jazz"]  # what lastgenre stores during the import
+    item.store()
+    lib._close()
+    flag_review(cfg, since, {})
+    assert "; ".join(mutagen.File(item.filepath)["genre"]) == "Bossa Nova; Jazz"

@@ -62,7 +62,7 @@ def import_batch(cfg: Config, folder: Path, plugins: list[str] = PLUGINS) -> lis
 
 
 def flag_review(cfg: Config, since: float, reasons: dict[str, str]) -> tuple[int, int]:
-    """Marks what was imported as is (no MusicBrainz id) with `station_revisar`. Returns (imported, flagged)."""
+    """Marks what was imported as is (no MusicBrainz id) with `station_revisar` and writes its tags. Returns (imported, flagged)."""
     from beets.library import Library  # heavy import, only when importing
 
     lib = Library(str(cfg.state / "library.db"), str(cfg.biblioteca))
@@ -75,6 +75,7 @@ def flag_review(cfg: Config, since: float, reasons: dict[str, str]) -> tuple[int
         if not item.mb_trackid:
             item["station_revisar"] = reasons.get(read_yt_id(item.filepath) or "", NO_MATCH)
             item.store()
+            item.try_write()  # beets writes tags on import only when it applies a match: lastgenre's genres stay in the DB
             flagged += 1
     lib._close()
     return imported, flagged
