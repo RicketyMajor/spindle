@@ -126,3 +126,21 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
   - Si un control externo cambia el aleatorio o el repetir de ExoPlayer, `Playback` lo devuelve al modelo.
   - Ninguna app puede navegar la biblioteca de Spindle (Android Auto, asistentes): no está en el alcance.
   - Diseño: `docs/diseno/F2.md`.
+
+## ADR-009 — Estado de sonando y conteos en JSON, sin `userdata.db` en F2
+
+- **Contexto:** SPEC 5.10 dice que Room guarda listas, estadísticas, recortes y estado de reproducción, y que todo se exporta a `Datos/`. El usuario pidió el conteo desde F2, con respaldo en `Datos/estadisticas.json` (respuesta 3). F2 no tiene listas ni recortes (F4). El estado de sonando es uno solo y se lee entero al retomar.
+- **Decisión:**
+  - **Conteos:** `Datos/estadisticas.json` **es el almacén**, con el formato de SPEC 4.3 (`veces`, `ultima` por clave estable). Se lee al iniciar, se suma en memoria y se escribe entero y de forma atómica (temporal + renombrar) en cada conteo, uno cada varios minutos como mucho. Un archivo que no se puede leer se renombra a `estadisticas.danado-<fecha>.json`; nunca se sobrescribe.
+  - **Estado de sonando:** `files/sonando.json`, privado de la app (no es un dato del usuario de SPEC 4.3). Contexto (etiqueta y rutas), orden, cola, índice, posición, aleatorio y repetir. Se escribe al cambiar de pista, al pausar, al editar y al cerrar.
+  - Escrituras fuera del hilo principal, en orden (un despachador de un solo hilo), siempre con una copia del estado.
+  - kotlinx.serialization 1.12.0, la misma versión que Bare.
+- **Alternativas:**
+  - *`userdata.db` en Room desde F2, con exportación a `Datos/`:* dos copias que mantener sincronizadas antes de tener pantallas que las lean.
+  - *SharedPreferences para el estado:* incómodo para listas de miles de rutas.
+  - *Guardar el contexto como descripción* (el álbum X, el artista Y) en vez de rutas: el archivo sería mínimo, pero un reescaneo podría cambiar el orden al retomar.
+- **Consecuencias:**
+  - Reinstalar Spindle conserva los conteos sin hacer nada: el archivo está en `Datos/`, fuera de la app.
+  - ponytail: escribir unos 500 KB de `sonando.json` en cada cambio de pista con un contexto de 5.000 pistas. Si se nota en la batería, guardar solo los índices.
+  - ponytail: la posición no se guarda mientras suena; si el sistema mata el proceso sonando, se retoma desde el inicio de esa pista.
+  - F4 decide si las listas, los recortes y las estadísticas pasan a Room o siguen en archivos, y agrega la mezcla al importar (SPEC 4.3).
