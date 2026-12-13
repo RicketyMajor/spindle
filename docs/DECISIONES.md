@@ -102,3 +102,27 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
   - Station tiene su propio pegamento: unas 300 líneas en módulos chicos (`config`, `naming`, `search`, `download`, `tags`, `importer`), probadas con pytest y sin red.
   - Las dependencias quedan fijadas en `station/uv.lock`: `yt-dlp`, `beets[fetchart,embedart,lastgenre]`, `ytmusicapi` y `mutagen`.
   - yt-dlp se actualiza con `uv tool upgrade spindle-station`.
+
+## ADR-008 — Reproducción: `MediaLibraryService` sin árbol y un ExoPlayer con la lista en el orden del modelo propio
+
+- **Contexto:** SPEC 5.5 y 8 piden un modelo propio (contexto + cola manual + aleatorio + repetir) sobre Media3. El usuario pidió que play desde Bluetooth **y desde los controles de medios de Android** retome lo último con Spindle cerrado (F2, respuesta 6). Media3 1.11.1:
+  - la tarjeta de reanudación del sistema existe solo con `MediaLibraryService` ([guía](https://developer.android.com/media/media3/session/background-playback#resumption)), y la raíz "recientes" que pide el sistema la atiende Media3 sola (`MediaLibrarySessionImpl.onGetLibraryRootOnHandler`);
+  - la reanudación exige declarar `MediaButtonReceiver` (`MediaSessionLegacyStub.canResumePlaybackOnStart`) e implementar `onPlaybackResumption`;
+  - con el aleatorio de ExoPlayer, el índice del timeline y el orden en pantalla son dos espacios distintos, y esa es la trampa más común (`media-playback-footguns`, `context/specs/f2-skills-media3.md`).
+- **Decisión:**
+  - `PlaybackService : MediaLibraryService`, **sin árbol de navegación** (`onGetLibraryRoot` queda sin implementar), con un solo ExoPlayer: `setAudioAttributes(música, handleAudioFocus = true)`, `setHandleAudioBecomingNoisy(true)` y el wake lock por defecto (`WAKE_MODE_LOCAL`).
+  - El modelo (`playback/Queue.kt`, Kotlin puro) **materializa el orden**: ExoPlayer recibe `[lo que ya sonó del contexto] [actual] [cola manual] [lo que falta del contexto]`, con su aleatorio apagado. Así el índice de ExoPlayer es la posición en pantalla.
+  - Los cambios reemplazan solo los tramos de antes y de después de la actual (`replaceMediaItems`): la pista que suena no se corta.
+  - Las pistas de la cola salen de la lista al terminar, así que `REPEAT_MODE_ALL` recorre solo el contexto. `REPEAT_MODE_ONE` da gratis la respuesta 5 (`[sig]` avanza y sigue en `una pista`).
+  - Las órdenes de la UI pasan por un solo punto de entrada en el mismo proceso (`playback/Playback.kt`), en el hilo principal. La UI conecta un `MediaController` solo para levantar el servicio, y lo suelta en `onStop`.
+- **Alternativas:**
+  - *`MediaSessionService`:* más simple, pero sin la reanudación desde los controles de Android (sí desde Bluetooth).
+  - *El aleatorio de ExoPlayer con un `ShuffleOrder` propio* (el `BetterShuffleOrder` de Auxio, GPL-3.0): conserva la lista sin tocar, pero obliga a traducir índices en cada fila y en cada arrastre de la cola.
+  - *Un `ForwardingPlayer` que traduzca los comandos de los controladores al modelo:* más código para el mismo resultado; los controles externos solo usan play, pausa, siguiente, anterior y buscar.
+  - *Un ExoPlayer por pista* (SimpMusic): rompe el paso sin cortes y abre el hueco de `STATE_ENDED` que saca al servicio del primer plano.
+  - *Órdenes por `SessionCommand` propios desde la UI:* necesario solo si la UI viviera en otro proceso.
+- **Consecuencias:**
+  - Encender o apagar el aleatorio reemplaza la lista de después de la actual: la siguiente pista se vuelve a preparar.
+  - Si un control externo cambia el aleatorio o el repetir de ExoPlayer, `Playback` lo devuelve al modelo.
+  - Ninguna app puede navegar la biblioteca de Spindle (Android Auto, asistentes): no está en el alcance.
+  - Diseño: `docs/diseno/F2.md`.
