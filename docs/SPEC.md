@@ -155,7 +155,7 @@ Igual que Bare:
 **Menú raíz**
 
 ```
-  spindle                       ▶ nude 2:31/4:15
+  spindle
 
   › artistas
   › álbumes
@@ -165,8 +165,11 @@ Igual que Bare:
   › cola (3)
   › sacar un disco al azar
 
+  ▶ nude · radiohead              2:31
   > _                        escribe para buscar
 ```
+
+- **Línea fija de lo que suena:** abajo, sobre el input, en todas las pantallas menos "sonando", en ámbar. Tocarla abre "sonando".
 
 **Recorridos**
 
@@ -202,7 +205,8 @@ Igual que Bare:
 - El indicador técnico se muestra a nivel de álbum (y por pista si varía): `[FLAC 24-bit/96kHz]`, `[OPUS 160k]`, `[MP3 320k]`, `[AAC 128k]`. Con pérdida, el álbum muestra el bitrate promedio de su códec y una pista solo "varía" si es de otro códec; su bitrate propio se ve en `info`.
 - `notas` aparece solo si existe `notes.md` en la carpeta del álbum.
 - Las pistas con recorte muestran `✂` junto a la duración.
-- Mantener presionada una pista: `reproducir a continuación` · `agregar al final de la cola` · `agregar a lista…` · `recortar` · `info`.
+- Mantener presionada una pista: `reproducir a continuación` · `agregar al final de la cola` · `agregar a lista…` · `recortar` · `info`. En F2 están la primera, la segunda e `info`; `agregar a lista…` y `recortar` llegan con F4.
+- `[reproducir] [aleatorio]` también están en artista, género y canciones (sin `[+ cola]`).
 
 ### 5.4 Sonando
 
@@ -221,26 +225,26 @@ Igual que Bare:
 ```
 
 - La barra se puede arrastrar para adelantar o retroceder.
-- `después:` dice exactamente qué sonará y cuándo se detendrá: no hay sorpresas.
+- `después:` dice exactamente qué sonará y cuándo se detendrá, en el orden en que va a sonar: no hay sorpresas.
 
 ### 5.5 Reglas de reproducción
 
-- **Contexto:** tocar una pista reproduce su contexto (álbum, lista, o lista filtrada) desde esa pista.
-- **Cola:** `reproducir a continuación` y `agregar al final`. La cola es visible y editable (reordenar, quitar, vaciar). Orden: primero la cola manual, después lo que queda del contexto.
+- **Contexto:** tocar una pista reproduce su contexto (álbum, artista, género, canciones, lista, o la lista filtrada si hay un filtro escrito) desde esa pista.
+- **Cola:** `reproducir a continuación` y `agregar al final`. La cola es visible y editable: mantener presionado y arrastrar para reordenar; tocar una pista → `[quitar] [reproducir ahora]`; `[vaciar]` abajo. Orden: primero la cola manual, después lo que queda del contexto. Varios "a continuación" quedan en el orden en que se agregaron, en un bloque tras la actual y antes de lo agregado "al final".
 - **Aleatorio (como Spotify):** botón que mezcla el contexto actual (álbum, lista, artista o "todas las canciones"). Permanece activado al cambiar de contexto hasta que el usuario lo apague. Solo mezcla lo que el usuario eligió: nunca agrega pistas de fuera del contexto.
 - **Repetir (como Spotify):** un botón que rota entre `no` → `todo` → `una pista`.
   - `todo` vuelve a empezar el contexto actual (álbum o lista) al terminar.
-  - `una pista` repite la canción actual.
+  - `una pista` repite la canción actual cuando termina sola. `[sig]` avanza y repetir sigue en `una pista`, ahora con la nueva.
   - Se apaga al cambiar de contexto, para que un álbum en bucle no quede sonando sin querer la próxima vez.
-- **Parada definitiva:** con repetir en `no`, cuando terminan la cola y el contexto, la reproducción se detiene y la sesión queda en pausa al final. Nunca se reproduce nada que el usuario no haya puesto en marcha: ni siquiera "repetir todo" agrega música de fuera del contexto elegido.
+- **Parada definitiva:** con repetir en `no`, cuando terminan la cola y el contexto, la reproducción se detiene y queda en pausa en la última pista, en 0:00 (`después: nada`). Nunca se reproduce nada que el usuario no haya puesto en marcha: ni siquiera "repetir todo" agrega música de fuera del contexto elegido.
 - **Sacar un disco al azar:** elige un álbum al azar (distribución uniforme) de toda la biblioteca y muestra su ficha con `[poner]` o `[devolver]`. Tras `devolver`, la opción queda deshabilitada hasta que el usuario reproduzca algo elegido a mano (E4), igual que con una estantería real.
-- **Retomar:** al cerrar se guarda contexto, pista, posición, cola y estado de aleatorio. Al abrir se restaura **en pausa**, sin empezar a sonar.
+- **Retomar:** al cerrar se guarda contexto, pista, posición, cola y estado de aleatorio y repetir. Al abrir se restaura **en pausa**, sin empezar a sonar. Con Spindle cerrado, play en unos audífonos Bluetooth o en los controles de medios de Android retoma lo último (reanudación de Media3), también después de reiniciar el teléfono.
 - **Sin cortes entre pistas** (gapless) cuando el formato lo permite.
 - **Foco de audio:**
   - Pausa ante llamadas y alarmas; baja el volumen con notificaciones.
   - Pausa al desconectar los audífonos (`setHandleAudioBecomingNoisy(true)`).
 - **Controles externos:** en la pantalla de bloqueo, la notificación y los botones Bluetooth, mediante `MediaSession`. Publicar metadatos completos para que Bare muestre `▶ artista — título`.
-- **Conteo de reproducciones:** cuenta cuando se escuchó más del 50 % de la pista o más de 4 minutos.
+- **Conteo de reproducciones:** cuenta cuando se escuchó más del 50 % de la pista o más de 4 minutos. Se registra desde F2 en `Datos/estadisticas.json`; la pantalla de estadísticas llega en F4.
 - **Temporizador para dormir** (Fase 6): `al terminar esta pista` · `al terminar el álbum` · `en N minutos`.
 - **Normalización de volumen** (Fase 6, E8): leer etiquetas ReplayGain (las escribe beets) y aplicar la atenuación correspondiente por pista o por álbum. Partir de Auxio o Gramophone (14.1).
 
@@ -289,7 +293,7 @@ Igual que Bare:
 
 ### 5.10 Datos del usuario
 
-- Room guarda listas, estadísticas, recortes y estado de reproducción.
+- Room guarda listas y recortes (F4). El estado de reproducción va en un JSON privado de la app y los conteos directo en `Datos/estadisticas.json`, desde F2 (ADR-009).
 - **Exportar:** cada cambio se exporta a `Datos/` (con un pequeño retardo para agrupar cambios).
 - **Importar:** si la base está vacía (reinstalación) o los archivos de `Datos/` son más nuevos, aplicando la mezcla de 4.3.
 - **Listas:** se guardan como `.m3u8` con rutas relativas, legibles por cualquier otro reproductor.
@@ -371,8 +375,8 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
 
 - **Lenguaje y UI:** Kotlin + Jetpack Compose. Material 3 solo como base técnica; componentes visibles propios (`ui/tui`), alineados con Bare.
 - **SDK:** `minSdk 30`. `targetSdk` y `compileSdk`: la última versión estable al momento de compilar.
-- **Reproducción:** Media3 (ExoPlayer + `MediaSessionService`) como servicio en primer plano de tipo `mediaPlayback`. La interfaz se conecta con `MediaController`.
-- **Modelo de reproducción propio:** contexto + cola manual + modos, traducido a la lista de ExoPlayer. `REPEAT_MODE_ALL` solo se usa cuando el usuario activa "repetir todo", y abarca únicamente el contexto elegido. Con repetir en `no`, al llegar a `STATE_ENDED`, detener.
+- **Reproducción:** Media3 (ExoPlayer + `MediaLibraryService`, sin árbol de navegación: solo para que funcione la reanudación desde los controles de Android) como servicio en primer plano de tipo `mediaPlayback`. La interfaz se conecta con `MediaController` (ADR-008).
+- **Modelo de reproducción propio:** contexto + cola manual + modos, traducido a la lista de ExoPlayer **ya en el orden en que va a sonar** (el aleatorio de ExoPlayer queda apagado). `REPEAT_MODE_ALL` solo se usa cuando el usuario activa "repetir todo", y abarca únicamente el contexto elegido: las pistas de la cola salen de la lista al terminar. Con repetir en `no`, al llegar a `STATE_ENDED`, detener (ADR-008).
 - **Persistencia:** Room; `kotlinx.serialization` para JSON. Coroutines + Flow. Inyección de dependencias manual.
 - **Paquetes:** `library` (escáner, etiquetas, repositorio), `playback` (servicio, cola, reglas), `userdata` (listas, estadísticas, recortes, exportar/importar), `share` (pedidos), `ui/screens`, `ui/tui`.
 - **Pruebas unitarias obligatorias:**
@@ -403,9 +407,9 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
 |---|---|---|
 | F0 Esqueleto | Repo con `android/` y `station/`, `CLAUDE.md`, licencia GPL-3.0, build, instalación por ADB, `docs/DISPOSITIVO.md`. Clonar las referencias de la sección 14 en `refs/` y escribir `docs/referencias.md`. Biblioteca de prueba generada con ffmpeg (varios formatos, géneros, una recopilación, un álbum con `notes.md`) | La app se instala, obtiene acceso a archivos y lista las carpetas de la biblioteca de prueba; el usuario aprobó el plan de reutilización |
 | F1 Biblioteca | Indexación incremental con TagLib, navegación estilo iPod completa, filtro al escribir, vista de álbum con indicador técnico | Navegar la biblioteca de prueba por los 4 recorridos (artistas, álbumes, canciones, géneros; `listas` llega con las M3U8 en F4); cumplir las metas de rendimiento |
-| F2 Reproducción | Servicio Media3, contexto, cola, aleatorio, repetir (todo / una pista), parada definitiva, retomar en pausa, controles de bloqueo y Bluetooth, foco de audio, sin cortes entre pistas, sacar un disco al azar | Con la pantalla apagada, un álbum suena completo y se detiene; los audífonos pausan; Bare muestra la línea `▶` |
+| F2 Reproducción | Servicio Media3, contexto, cola, aleatorio, repetir (todo / una pista), parada definitiva, retomar en pausa y reanudación, controles de bloqueo y Bluetooth, foco de audio, sin cortes entre pistas, sacar un disco al azar, conteo de reproducciones en `estadisticas.json` | Con la pantalla apagada, un álbum suena completo y se detiene; los audífonos pausan; Bare muestra la línea `▶` |
 | F3 Station v1 | yt-dlp + beets (ADR-007), `bajar`, `importar`, `revisar`, `estado`; guía y configuración de Syncthing | De punta a punta: un enlace de YouTube termina etiquetado, con portada cuadrada, sin la parte hablada, y suena en el teléfono |
-| F4 Datos de usuario | Listas M3U8 (y el recorrido `listas`), estadísticas, recortes no destructivos, exportar/importar, `notes.md` | Reinstalar la app conserva listas, conteos y recortes vía `Datos/` |
+| F4 Datos de usuario | Listas M3U8 (y el recorrido `listas`), pantalla de estadísticas (el conteo ya se registra desde F2), recortes no destructivos, exportar/importar con la mezcla de 4.3, `notes.md` | Reinstalar la app conserva listas, conteos y recortes vía `Datos/` |
 | F5 Pedidos | Destino de Compartir, `station pedidos`, `pedidos-hechos.txt`, tarea programada de madrugada | `♪ pedir a Spindle` en la noche → la canción está en el teléfono a la mañana siguiente |
 | F6 Pulido | Temporizador para dormir, ReplayGain, letras, `recortar`/`aplicar-recortes` definitivos, revisión de batería | Revisión final con el usuario |
 
