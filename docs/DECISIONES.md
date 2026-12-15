@@ -107,40 +107,48 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
 
 - **Contexto:** SPEC 5.5 y 8 piden un modelo propio (contexto + cola manual + aleatorio + repetir) sobre Media3. El usuario pidió que play desde Bluetooth **y desde los controles de medios de Android** retome lo último con Spindle cerrado (F2, respuesta 6). Media3 1.11.1:
   - la tarjeta de reanudación del sistema existe solo con `MediaLibraryService` ([guía](https://developer.android.com/media/media3/session/background-playback#resumption)), y la raíz "recientes" que pide el sistema la atiende Media3 sola (`MediaLibrarySessionImpl.onGetLibraryRootOnHandler`);
-  - la reanudación exige declarar `MediaButtonReceiver` (`MediaSessionLegacyStub.canResumePlaybackOnStart`) e implementar `onPlaybackResumption`;
-  - con el aleatorio de ExoPlayer, el índice del timeline y el orden en pantalla son dos espacios distintos, y esa es la trampa más común (`media-playback-footguns`, `context/specs/f2-skills-media3.md`).
+  - la reanudación exige declarar `MediaButtonReceiver` (`MediaSessionLegacyStub.canResumePlaybackOnStart`) e implementar `onPlaybackResumption`, que Media3 llama cuando un controlador pide play sin ítem actual y que devuelve un `ListenableFuture` ([`MediaSession.java` 1.11.1](https://github.com/androidx/media/blob/1.11.1/libraries/session/src/main/java/androidx/media3/session/MediaSession.java));
+  - con el aleatorio de ExoPlayer, el índice del timeline y el orden en pantalla son dos espacios distintos, y esa es la trampa más común (`media-playback-footguns`, `context/specs/f2-skills-media3.md`);
+  - `replaceMediaItems` actualiza en el lugar solo si el tramo nuevo tiene el mismo largo y cada fuente acepta el ítem; si no, crea fuentes nuevas y quita las viejas ([`ExoPlayerImpl.java` 1.11.1](https://github.com/androidx/media/blob/1.11.1/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/ExoPlayerImpl.java)).
 - **Decisión:**
   - `PlaybackService : MediaLibraryService`, **sin árbol de navegación** (`onGetLibraryRoot` queda sin implementar), con un solo ExoPlayer: `setAudioAttributes(música, handleAudioFocus = true)`, `setHandleAudioBecomingNoisy(true)` y el wake lock por defecto (`WAKE_MODE_LOCAL`).
   - El modelo (`playback/Queue.kt`, Kotlin puro) **materializa el orden**: ExoPlayer recibe `[lo que ya sonó del contexto] [actual] [cola manual] [lo que falta del contexto]`, con su aleatorio apagado. Así el índice de ExoPlayer es la posición en pantalla.
-  - Los cambios reemplazan solo los tramos de antes y de después de la actual (`replaceMediaItems`): la pista que suena no se corta.
-  - Las pistas de la cola salen de la lista al terminar, así que `REPEAT_MODE_ALL` recorre solo el contexto. `REPEAT_MODE_ONE` da gratis la respuesta 5 (`[sig]` avanza y sigue en `una pista`).
-  - Las órdenes de la UI pasan por un solo punto de entrada en el mismo proceso (`playback/Playback.kt`), en el hilo principal. La UI conecta un `MediaController` solo para levantar el servicio, y lo suelta en `onStop`.
+  - Cada cambio se aplica con **la operación mínima** que devuelve el modelo (`addMediaItems`, `moveMediaItem`, `removeMediaItem`; `replaceMediaItems` solo para mezclar, y sin tocar la siguiente si no cambia). La pista que suena nunca se toca.
+  - Las pistas de la cola salen de la lista cuando se avanza desde ellas (no con `[ant]`), así que `REPEAT_MODE_ALL` recorre solo el contexto. `REPEAT_MODE_ONE` da gratis la respuesta 5 (`[sig]` avanza y sigue en `una pista`). La parada definitiva vive en `Queue.onEnded()`, con tests.
+  - **Una sola fuente de verdad:** solo `playback/Playback.kt` cambia la lista. `onPlaybackResumption` le pide a `Playback` la lista del modelo en memoria (después de esperar el catálogo y de restaurar `sonando.json` si hacía falta); nunca vuelve a leer el archivo por su cuenta. En depuración, un `check` compara los `mediaId` del reproductor con el modelo después de cada cambio.
+  - Las órdenes de la UI pasan por `Playback`, en el mismo proceso y en el hilo principal. `Playback` levanta el servicio (conectando un `MediaController`) al primer play, no al abrir la app, y lo detiene con `pauseAllPlayersAndStopSelf()` cuando el modelo queda vacío: Bare nunca ve una sesión vacía de Spindle.
+  - La sesión usa un `BitmapLoader` que no carga nada: ni la notificación ni la sesión de la plataforma muestran la portada que Station incrusta (F2, decisión 11).
 - **Alternativas:**
   - *`MediaSessionService`:* más simple, pero sin la reanudación desde los controles de Android (sí desde Bluetooth).
   - *El aleatorio de ExoPlayer con un `ShuffleOrder` propio* (el `BetterShuffleOrder` de Auxio, GPL-3.0): conserva la lista sin tocar, pero obliga a traducir índices en cada fila y en cada arrastre de la cola.
   - *Un `ForwardingPlayer` que traduzca los comandos de los controladores al modelo:* más código para el mismo resultado; los controles externos solo usan play, pausa, siguiente, anterior y buscar.
   - *Un ExoPlayer por pista* (SimpMusic): rompe el paso sin cortes y abre el hueco de `STATE_ENDED` que saca al servicio del primer plano.
   - *Órdenes por `SessionCommand` propios desde la UI:* necesario solo si la UI viviera en otro proceso.
+  - *Reemplazar todo el tramo de después en cada cambio* (la primera versión de este ADR): recrea la siguiente pista aunque no cambie; cerca del final de la actual puede oírse un corte.
+  - *Que `onPlaybackResumption` lea `sonando.json` por su lado:* dos fuentes de verdad; con el catálogo aún sin cargar, el modelo y ExoPlayer quedaban distintos (revisión de F2).
 - **Consecuencias:**
-  - Encender o apagar el aleatorio reemplaza la lista de después de la actual: la siguiente pista se vuelve a preparar.
+  - Encender o apagar el aleatorio, o un "a continuación" nuevo, cambian la siguiente pista: ExoPlayer la vuelve a preparar. Se escucha en el teléfono (bloque C de F2).
   - Si un control externo cambia el aleatorio o el repetir de ExoPlayer, `Playback` lo devuelve al modelo.
+  - Reanudar después de reiniciar depende además del inicio automático de HyperOS, que vuelve a `ignore` en cada arranque: se mide en el bloque A de F2 y tiene un criterio de respaldo.
   - Ninguna app puede navegar la biblioteca de Spindle (Android Auto, asistentes): no está en el alcance.
   - Diseño: `docs/diseno/F2.md`.
 
-## ADR-009 — Estado de sonando y conteos en JSON, sin `userdata.db` en F2
+## ADR-009 — Estado de sonando en un JSON privado y conteos en un registro que solo crece, sin `userdata.db` en F2
 
-- **Contexto:** SPEC 5.10 dice que Room guarda listas, estadísticas, recortes y estado de reproducción, y que todo se exporta a `Datos/`. El usuario pidió el conteo desde F2, con respaldo en `Datos/estadisticas.json` (respuesta 3). F2 no tiene listas ni recortes (F4). El estado de sonando es uno solo y se lee entero al retomar.
+- **Contexto:** SPEC 5.10 dice que Room guarda listas, estadísticas, recortes y estado de reproducción, y que todo se exporta a `Datos/`. El usuario pidió el conteo desde F2, "pista + fecha" (respuesta 3). F2 no tiene listas ni recortes (F4). El estado de sonando es uno solo y se lee entero al retomar. La revisión de F2 mostró que un `estadisticas.json` reescrito entero puede perder todo el historial: una primera lectura que falla (acceso perdido tras reinstalar, almacenamiento aún no listo al arrancar) deja el mapa vacío y la siguiente escritura lo pisa.
 - **Decisión:**
-  - **Conteos:** `Datos/estadisticas.json` **es el almacén**, con el formato de SPEC 4.3 (`veces`, `ultima` por clave estable). Se lee al iniciar, se suma en memoria y se escribe entero y de forma atómica (temporal + renombrar) en cada conteo, uno cada varios minutos como mucho. Un archivo que no se puede leer se renombra a `estadisticas.danado-<fecha>.json`; nunca se sobrescribe.
-  - **Estado de sonando:** `files/sonando.json`, privado de la app (no es un dato del usuario de SPEC 4.3). Contexto (etiqueta y rutas), orden, cola, índice, posición, aleatorio y repetir. Se escribe al cambiar de pista, al pausar, al editar y al cerrar.
-  - Escrituras fuera del hilo principal, en orden (un despachador de un solo hilo), siempre con una copia del estado.
+  - **Conteos:** `Datos/escuchas.tsv`, **un registro que solo crece** (usuario): una línea por escucha contada, `fecha ISO-8601 con zona<TAB>clave estable` (SPEC 4.3). Se abre en modo agregar, se escribe la línea y se hace `fsync`. **Nunca se reescribe ni se trunca**, así que ningún error puede borrar lo anterior. Si no se puede escribir, la línea queda pendiente en memoria y sale con la próxima. Los totales (`veces`, `ultima`) se calculan al leer (pantalla de F4). El PC no lo edita, así que Syncthing no genera conflictos con él.
+  - **Estado de sonando:** `files/sonando.json`, privado de la app (no es un dato del usuario de SPEC 4.3). Contexto (etiqueta y rutas), orden, cola, índice, posición, aleatorio y repetir. Se escribe de forma atómica (temporal en la misma carpeta + `fsync` + `Files.move(ATOMIC_MOVE)`) al cambiar de pista, al pausar, al editar, al cruzar el umbral del conteo y al cerrar; en `onDestroy`, de forma bloqueante. Un archivo que no se puede leer se borra y se empieza vacío.
+  - Escrituras fuera del hilo principal, en orden (un despachador de un solo hilo), siempre con una copia del estado. El registro y la escritura atómica viven en el paquete `userdata` (SPEC 8); el formato de `sonando.json`, en `playback`.
   - kotlinx.serialization 1.12.0, la misma versión que Bare.
 - **Alternativas:**
+  - *`Datos/estadisticas.json` como almacén, reescrito entero en cada conteo* (la primera versión de este ADR): con resguardos (releer y fusionar antes de cada escritura, no escribir si la lectura falló, `fsync`) se puede hacer seguro, pero son más reglas para el mismo dato, y un JSON reescrito sigue chocando con la versión que traiga Syncthing.
   - *`userdata.db` en Room desde F2, con exportación a `Datos/`:* dos copias que mantener sincronizadas antes de tener pantallas que las lean.
   - *SharedPreferences para el estado:* incómodo para listas de miles de rutas.
   - *Guardar el contexto como descripción* (el álbum X, el artista Y) en vez de rutas: el archivo sería mínimo, pero un reescaneo podría cambiar el orden al retomar.
 - **Consecuencias:**
   - Reinstalar Spindle conserva los conteos sin hacer nada: el archivo está en `Datos/`, fuera de la app.
+  - SPEC 4.3 cambia: `escuchas.tsv` reemplaza a `estadisticas.json`, y la mezcla al importar pasa a ser la unión de las líneas (sin repetir líneas idénticas). Una línea a medias por un corte de luz es una línea rota que se ignora al leer.
+  - El archivo crece unas pocas decenas de líneas por día de uso; varios años caben en pocos MB.
   - ponytail: escribir unos 500 KB de `sonando.json` en cada cambio de pista con un contexto de 5.000 pistas. Si se nota en la batería, guardar solo los índices.
-  - ponytail: la posición no se guarda mientras suena; si el sistema mata el proceso sonando, se retoma desde el inicio de esa pista.
-  - F4 decide si las listas, los recortes y las estadísticas pasan a Room o siguen en archivos, y agrega la mezcla al importar (SPEC 4.3).
+  - F4 decide si las listas y los recortes pasan a Room o siguen en archivos, y escribe la pantalla de estadísticas sobre `escuchas.tsv`.
