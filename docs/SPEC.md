@@ -112,7 +112,7 @@ Datos/
   pedidos-hechos.txt       ← Station anota el resultado de cada pedido
   listas/
     para estudiar.m3u8     ← rutas relativas a ../Biblioteca/
-  estadisticas.json        ← conteo y última reproducción por pista
+  escuchas.tsv             ← una línea por escucha contada (fecha + clave); solo crece
   recortes.json            ← inicio/fin no destructivos por pista
   archivo-descargas.txt    ← registro de yt-dlp para no descargar dos veces
 ```
@@ -124,16 +124,19 @@ Datos/
 - Si beets renombra un archivo, Spindle debe reconciliar por clave. Documentar la estrategia en un ADR.
 - Formatos de ejemplo:
 
-```json
-// estadisticas.json
-{ "version": 1, "pistas": { "mb:6f2a…": { "veces": 12, "ultima": "2026-11-06T22:41:00-03:00" } } }
+```
+// escuchas.tsv (fecha<TAB>clave)
+2026-11-06T22:41:00-03:00	mb:6f2a…
+2026-11-07T08:15:10-03:00	yt:FXIyse1sFnc
+```
 
+```json
 // recortes.json
 { "version": 1, "pistas": { "yt:dQw4w9WgXcQ": { "inicio_ms": 12000, "fin_ms": 213500 } } }
 ```
 
-- Escritura atómica (archivo temporal + renombrar).
-- Al importar, mezclar: `veces = máximo`, `ultima = más reciente`.
+- Los JSON se escriben de forma atómica (archivo temporal + renombrar). `escuchas.tsv` solo crece: se agrega al final y nunca se reescribe; los totales (veces, última) se calculan al leer (ADR-009).
+- Al importar, mezclar `escuchas.tsv` como la unión de sus líneas, sin repetir líneas idénticas.
 - Ignorar los archivos `*.sync-conflict-*` que crea Syncthing, pero registrarlos en `info`.
 
 ---
@@ -169,7 +172,7 @@ Igual que Bare:
   > _                        escribe para buscar
 ```
 
-- **Línea fija de lo que suena:** abajo, sobre el input, en todas las pantallas menos "sonando", en ámbar. Tocarla abre "sonando".
+- **Línea fija de lo que suena:** abajo, sobre el input, en todas las pantallas menos "sonando" (que ya la muestra en grande); ámbar mientras suena, `‖` en gris en pausa. Tocarla abre "sonando".
 
 **Recorridos**
 
@@ -219,7 +222,7 @@ Igual que Bare:
     [ ant ]   [ pausa ]   [ sig ]
 
     aleatorio: sí · repetir: no
-    después: 7 pistas del álbum · cola 2
+    después: cola 2 · 7 pistas del álbum
 
     [recortar] [+ lista] [info]
 ```
@@ -244,7 +247,7 @@ Igual que Bare:
   - Pausa ante llamadas y alarmas; baja el volumen con notificaciones.
   - Pausa al desconectar los audífonos (`setHandleAudioBecomingNoisy(true)`).
 - **Controles externos:** en la pantalla de bloqueo, la notificación y los botones Bluetooth, mediante `MediaSession`. Publicar metadatos completos para que Bare muestre `▶ artista — título`.
-- **Conteo de reproducciones:** cuenta cuando se escuchó más del 50 % de la pista o más de 4 minutos. Se registra desde F2 en `Datos/estadisticas.json`; la pantalla de estadísticas llega en F4.
+- **Conteo de reproducciones:** cuenta cuando se escuchó más del 50 % de la pista o más de 4 minutos. Se registra desde F2 en `Datos/escuchas.tsv`, una línea por escucha; la pantalla de estadísticas llega en F4.
 - **Temporizador para dormir** (Fase 6): `al terminar esta pista` · `al terminar el álbum` · `en N minutos`.
 - **Normalización de volumen** (Fase 6, E8): leer etiquetas ReplayGain (las escribe beets) y aplicar la atenuación correspondiente por pista o por álbum. Partir de Auxio o Gramophone (14.1).
 
@@ -293,7 +296,7 @@ Igual que Bare:
 
 ### 5.10 Datos del usuario
 
-- Room guarda listas y recortes (F4). El estado de reproducción va en un JSON privado de la app y los conteos directo en `Datos/estadisticas.json`, desde F2 (ADR-009).
+- Room guarda listas y recortes (F4). El estado de reproducción va en un JSON privado de la app y los conteos directo en `Datos/escuchas.tsv`, desde F2 (ADR-009).
 - **Exportar:** cada cambio se exporta a `Datos/` (con un pequeño retardo para agrupar cambios).
 - **Importar:** si la base está vacía (reinstalación) o los archivos de `Datos/` son más nuevos, aplicando la mezcla de 4.3.
 - **Listas:** se guardan como `.m3u8` con rutas relativas, legibles por cualquier otro reproductor.
@@ -397,6 +400,7 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
   - Activar "Instalar vía USB" y "Depuración USB (ajustes de seguridad)".
   - Inicio automático activado, batería "Sin restricciones" y candado en recientes. Sin esto, MIUI puede cortar la música con la pantalla apagada.
 - Conceder el acceso a archivos por ADB: `adb shell appops set <pkg> MANAGE_EXTERNAL_STORAGE allow`.
+- Conceder el inicio automático por ADB (`appops set <pkg> 10008 allow`) al final de `setup-device.ps1`, tras una pausa de 5 s: HyperOS lo devuelve a `ignore` unos 9 s después de cada instalación **y en cada arranque** (ver Bare, `docs/DISPOSITIVO.md`). Por eso, después de reiniciar, la reanudación desde Bluetooth sin abrir Spindle puede fallar: se mide en F2 y, si falla, basta con abrir Spindle una vez tras reiniciar.
 - Claude Code escribe `scripts/setup-device.ps1` con estos pasos y la lista de ajustes manuales.
 
 ---
@@ -407,7 +411,7 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
 |---|---|---|
 | F0 Esqueleto | Repo con `android/` y `station/`, `CLAUDE.md`, licencia GPL-3.0, build, instalación por ADB, `docs/DISPOSITIVO.md`. Clonar las referencias de la sección 14 en `refs/` y escribir `docs/referencias.md`. Biblioteca de prueba generada con ffmpeg (varios formatos, géneros, una recopilación, un álbum con `notes.md`) | La app se instala, obtiene acceso a archivos y lista las carpetas de la biblioteca de prueba; el usuario aprobó el plan de reutilización |
 | F1 Biblioteca | Indexación incremental con TagLib, navegación estilo iPod completa, filtro al escribir, vista de álbum con indicador técnico | Navegar la biblioteca de prueba por los 4 recorridos (artistas, álbumes, canciones, géneros; `listas` llega con las M3U8 en F4); cumplir las metas de rendimiento |
-| F2 Reproducción | Servicio Media3, contexto, cola, aleatorio, repetir (todo / una pista), parada definitiva, retomar en pausa y reanudación, controles de bloqueo y Bluetooth, foco de audio, sin cortes entre pistas, sacar un disco al azar, conteo de reproducciones en `estadisticas.json` | Con la pantalla apagada, un álbum suena completo y se detiene; los audífonos pausan; Bare muestra la línea `▶` |
+| F2 Reproducción | Servicio Media3, contexto, cola, aleatorio, repetir (todo / una pista), parada definitiva, retomar en pausa y reanudación, controles de bloqueo y Bluetooth, foco de audio, sin cortes entre pistas, sacar un disco al azar, conteo de reproducciones en `escuchas.tsv` | Con la pantalla apagada, un álbum suena completo y se detiene; los audífonos pausan; Bare muestra la línea `▶` |
 | F3 Station v1 | yt-dlp + beets (ADR-007), `bajar`, `importar`, `revisar`, `estado`; guía y configuración de Syncthing | De punta a punta: un enlace de YouTube termina etiquetado, con portada cuadrada, sin la parte hablada, y suena en el teléfono |
 | F4 Datos de usuario | Listas M3U8 (y el recorrido `listas`), pantalla de estadísticas (el conteo ya se registra desde F2), recortes no destructivos, exportar/importar con la mezcla de 4.3, `notes.md` | Reinstalar la app conserva listas, conteos y recortes vía `Datos/` |
 | F5 Pedidos | Destino de Compartir, `station pedidos`, `pedidos-hechos.txt`, tarea programada de madrugada | `♪ pedir a Spindle` en la noche → la canción está en el teléfono a la mañana siguiente |
@@ -444,7 +448,7 @@ Las condiciones de servicio de YouTube no permiten descargar contenido fuera de 
 
 ## 13. Integración con Bare
 
-- **Línea `▶` en el inicio de Bare:** vía `MediaSession` (no requiere código específico).
+- **Línea `▶` en el inicio de Bare:** vía `MediaSession` (no requiere código específico). Spindle solo tiene una sesión cuando hay algo que tocar (el servicio nace con el primer play y se detiene con el modelo vacío), sin portada. Bare ignora las sesiones sin título al elegir cuál mostrar.
 - **Pedidos:** desde la micro-app de YouTube de Bare (`♪ pedir a Spindle`) y desde las notas con prefijo `♪`. Spindle los recibe como un `ACTION_SEND` más.
 - **Lenguaje visual compartido.** Ninguna app depende de la otra para funcionar.
 
