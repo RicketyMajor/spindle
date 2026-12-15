@@ -67,6 +67,28 @@ Disco de **prueba** para *Spindle*. Tonos sinusoidales, nada más.
 """
 
 
+# Gapless set (design F2): one continuous 440 Hz tone cut into 3 parts per format; any click at a boundary is a gap.
+GAPLESS = {"FLAC": "flac", "OPUS": "opus", "MP3": "mp3", "AAC": "aac"}
+
+
+def make_gapless(lib, made):
+    tone = lib / "tono.wav"
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-ar", "48000", str(tone))
+    for name, fmt in GAPLESS.items():
+        codec_args, ext, _, _ = FORMATS[fmt]
+        d = lib / "Sin Cortes" / f"2026 - {name}"
+        d.mkdir(parents=True)
+        for n in range(1, 4):
+            tags = {"album_artist": "Sin Cortes", "artist": "Sin Cortes", "album": name, "date": "2026",
+                    "genre": "prueba", "title": f"Parte {n}", "track": f"{n}/3", "disc": "1/1"}
+            meta = [x for k, v in tags.items() for x in ("-metadata", f"{k}={v}")]
+            dest = d / f"{n:02d} Parte {n}.{ext}"
+            # -ss/-t after -i on a WAV input cut on exact samples
+            ffmpeg("-i", str(tone), "-ss", str((n - 1) * 4), "-t", "4", *codec_args, *meta, str(dest))
+            made.append((dest, fmt, "Sin Cortes"))
+    tone.unlink()
+
+
 def ffmpeg(*args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
 
@@ -117,6 +139,8 @@ def main(out):
             made.append((dest, fmt, album_tags["album_artist"]))
             freq += 110
         art.unlink(missing_ok=True)
+
+    make_gapless(lib, made)
 
     # Self-check: every file decodes with the expected codec and keeps its tags.
     for path, fmt, album_artist in made:
