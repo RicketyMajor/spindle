@@ -76,6 +76,82 @@ class Queue(private val random: Random = Random.Default) {
         label = null
     }
 
+    /**
+     * S3: on, the current context track stays first and the whole rest of the context is mixed (played tracks too); off,
+     * the context's order comes back around it. The playing entry and the pending queue are never touched; the next
+     * track is left alone when it doesn't change (ExoPlayer keeps it prepared, design § ADR-008).
+     */
+    fun setShuffle(on: Boolean): List<Change> {
+        if (on == shuffle) return emptyList()
+        shuffle = on
+        if (list.isEmpty()) return emptyList()
+        val cursor = cursor()
+        val tailFrom = index + 1 + pending.size
+        val others = list.filterIndexed { i, it -> it.slot == Slot.CONTEXT && i != cursor }
+        val before: List<Item>
+        val after: List<Item>
+        if (on) {
+            before = emptyList()
+            after = others.shuffled(random)
+        } else {
+            val natural = others.sortedBy { it.ctx }
+            val head = list.getOrNull(cursor)?.ctx ?: -1
+            before = natural.filter { it.ctx < head }
+            after = natural.filter { it.ctx > head }
+        }
+        val headEnd = cursor.coerceAtLeast(0) // entries before the cursor track
+        val oldTail = list.subList(tailFrom, list.size).toList()
+        val keep = if (after.isNotEmpty() && oldTail.firstOrNull() == after.first()) 1 else 0
+        val changes = listOf(
+            Change.Replace(tailFrom + keep, list.size, after.drop(keep).map { it.path }), // the tail first: the head's indices stay valid
+            Change.Replace(0, headEnd, before.map { it.path }),
+        ).filterNot { it.from == it.to && it.paths.isEmpty() }
+        val middle = list.subList(headEnd, tailFrom).toList()
+        list.clear()
+        list += before + middle + after
+        index += before.size - headEnd
+        return changes
+    }
+
+    /** The context track the pending queue hangs from: the current one, or the one before a playing queued entry. */
+    private fun cursor(): Int = (index downTo 0).firstOrNull { list[it].slot == Slot.CONTEXT } ?: -1
+
+    fun cycleRepeat(): Repeat {
+        repeat = repeat.next()
+        return repeat
+    }
+
+    /** An outside control changed ExoPlayer's repeat mode: the model adopts it. */
+    fun setRepeat(r: Repeat) {
+        repeat = r
+    }
+
+    /** ExoPlayer moved to [to] (a natural end, `[sig]`, `[ant]`, an outside control). Returns fixes for its list. */
+    fun advanced(to: Int, forward: Boolean): List<Change> {
+        index = to
+        return emptyList()
+    }
+
+    /** Repeat `no` and the list ran out (SPEC 5.5, decision 10): stay paused on the context's last track, at 0:00. */
+    fun onEnded(): List<Change> {
+        val last = list.indexOfLast { it.slot == Slot.CONTEXT }
+        if (last < 0) {
+            clearAll() // nothing left: Playback stops the service
+            return emptyList()
+        }
+        index = last
+        return listOf(Change.Seek(last, 0, play = false))
+    }
+
+    /** The current track can't be played: it leaves the list and ExoPlayer moves on (design § Errores). */
+    fun dropCurrent(): List<Change> {
+        if (list.isEmpty()) return emptyList()
+        val at = index
+        list.removeAt(at)
+        if (list.isEmpty()) clearAll() else if (index > list.lastIndex) index = list.lastIndex
+        return listOf(Change.Remove(at, at + 1))
+    }
+
     /** `después:` in sonando, in the order things will sound (design § Sonando). [withQueue] false: the queue screen's line. */
     fun despues(withQueue: Boolean = true): String {
         if (list.isEmpty()) return "después: nada"
