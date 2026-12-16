@@ -6,6 +6,7 @@ import androidx.room.Room
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.LibraryDatabase
 import dev.ricketymajor.spindle.library.Scanner
+import dev.ricketymajor.spindle.playback.Playback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,4 +31,7 @@ class AppContainer(context: Context) {
         .map { Catalog(it) }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The single entry point to playback (design F2). Main thread. */
+    val playback = Playback(context.applicationContext, catalog)
 }

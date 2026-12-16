@@ -41,4 +41,9 @@ class MainActivity : ComponentActivity() {
             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")),
         )
     }
+
+    companion object {
+        /** Set by the media notification: open sonando. */
+        const val OPEN_NOW = "dev.ricketymajor.spindle.OPEN_NOW"
+    }
 }

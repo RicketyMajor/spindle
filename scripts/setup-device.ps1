@@ -35,6 +35,11 @@ Write-Host 'Instalado.'
 
 & $adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
 Write-Host 'Acceso a todos los archivos: concedido.'
+# HyperOS resets autostart (MIUI op 10008) ~9 s after each install and on every boot (Bare docs/DISPOSITIVO.md).
+# Without it, play from Bluetooth with Spindle closed may not start the service (design F2, decision 6).
+Start-Sleep -Seconds 10
+& $adb shell appops set $pkg 10008 allow
+Write-Host "Inicio automático: $((& $adb shell appops get $pkg 10008 | Out-String).Trim())"
 
 if ($PushTestLib) {
     $lib = Join-Path $root 'testlib\Biblioteca'
@@ -58,7 +63,7 @@ Write-Host @"
 Ajustes manuales (una sola vez, ver docs/DISPOSITIVO.md):
   1. Opciones de desarrollador > Instalar vía USB: activado (pide cuenta Mi)
   2. Opciones de desarrollador > Depuración USB (ajustes de seguridad): activado
-  3. Ajustes > Apps > Spindle > Inicio automático: activado
+  3. Inicio automático: lo concede este script, pero HyperOS lo apaga al reiniciar (abre Spindle una vez)
   4. Ajustes > Apps > Spindle > Ahorro de batería: Sin restricciones
   5. Recientes: mantener presionada la tarjeta de Spindle > candado
 "@
