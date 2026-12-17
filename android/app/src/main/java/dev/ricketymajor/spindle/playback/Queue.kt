@@ -76,6 +76,17 @@ class Queue(private val random: Random = Random.Default) {
         label = null
     }
 
+    fun state() = QueueState(label, list.toList(), index, shuffle, repeat)
+
+    fun restore(s: QueueState) {
+        list.clear()
+        list += s.items
+        index = s.index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        label = s.label
+        shuffle = s.shuffle
+        repeat = s.repeat
+    }
+
     /**
      * S3: on, the current context track stays first and the whole rest of the context is mixed (played tracks too); off,
      * the context's order comes back around it. The playing entry and the pending queue are never touched; the next

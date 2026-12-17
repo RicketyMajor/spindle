@@ -7,6 +7,7 @@ import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.LibraryDatabase
 import dev.ricketymajor.spindle.library.Scanner
 import dev.ricketymajor.spindle.playback.Playback
+import dev.ricketymajor.spindle.playback.Saved
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,5 +34,5 @@ class AppContainer(context: Context) {
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The single entry point to playback (design F2). Main thread. */
-    val playback = Playback(context.applicationContext, catalog)
+    val playback = Playback(context.applicationContext, catalog, Saved(File(context.filesDir, "sonando.json")), scope)
 }

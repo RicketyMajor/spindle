@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
             val now by container.playback.now.collectAsState()
             LibraryScreen(hasAccess, container.root, catalog, scan, now, container.playback, ::requestAccess, onReindex = { container.scope.launch { container.scanner.scan(full = true) } }, openNow = openNow)
         }
+        container.scope.launch { container.playback.restore() }
     }
 
     override fun onNewIntent(intent: Intent) {

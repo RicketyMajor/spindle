@@ -16,8 +16,15 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val TAG = "SpindlePlay"
@@ -51,13 +58,23 @@ fun repeatOf(mode: Int): Repeat = Repeat.entries.first { it.mode == mode }
  * The only way in to playback and the only source of truth for ExoPlayer's list (design F2 § Arquitectura, ADR-008).
  * The UI calls it; the service lends it the player ([attach]) and asks it what to resume ([resumption]). Main thread.
  */
-class Playback(private val context: Context, private val catalog: StateFlow<Catalog?>) {
+class Playback(
+    private val context: Context,
+    private val catalog: StateFlow<Catalog?>,
+    private val saved: Saved,
+    private val scope: CoroutineScope,
+) {
     private val queue = Queue()
     private var player: Player? = null
     private var stopService: (() -> Unit)? = null
     private var controller: ListenableFuture<MediaController>? = null
     private var whenAttached: ((Player) -> Unit)? = null
     private var error: String? = null
+    private var restored = false
+    /** The position to resume from while there's no player: read from `sonando.json`, or kept when the service went. */
+    private var restoredPosition = 0L
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val writer = Dispatchers.IO.limitedParallelism(1) // writes in order; the last snapshot wins
 
     private val state = MutableStateFlow<NowPlaying?>(null)
     val now: StateFlow<NowPlaying?> = state
@@ -65,6 +82,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
     fun play(ctx: PlayContext, from: Int, shuffle: Boolean?) {
         if (ctx.paths.isEmpty()) return
         error = null
+        restoredPosition = 0 // a new context starts at 0:00, even before the service exists
         val changes = queue.play(ctx, from, shuffle)
         withPlayer(loadFirst = false) { p ->
             apply(p, changes)
@@ -73,6 +91,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
             p.play()
         }
         publish()
+        save()
     }
 
     fun toggle() = withPlayer { p ->
@@ -90,12 +109,14 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
         val changes = queue.setShuffle(on)
         player?.takeIf { it.mediaItemCount > 0 }?.let { apply(it, changes) }
         publish()
+        save()
     }
 
     fun cycleRepeat() {
         queue.cycleRepeat()
         player?.repeatMode = queue.repeat.mode
         publish()
+        save()
     }
 
     /** The service created its player (first play, or Media3 restarting it for a resumption). */
@@ -113,6 +134,8 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
     }
 
     fun detach() {
+        saveNow()
+        player?.takeIf { it.mediaItemCount > 0 }?.let { restoredPosition = it.currentPosition } // the line and a resumption keep it
         player?.removeListener(listener)
         player = null
         stopService = null
@@ -126,8 +149,35 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
     fun resumption(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
         if (queue.isEmpty) result.setException(UnsupportedOperationException("nada que retomar"))
-        else result.set(toResume(isForPlayback, positionMs = 0))
+        else result.set(toResume(isForPlayback, positionMs = restoredPosition))
         return result
+    }
+
+    /** S9: at app open (and before a resumption) the model comes back paused, without starting the service. */
+    suspend fun restore() {
+        if (restored) return
+        val c = catalog.filterNotNull().first()
+        val s = withContext(Dispatchers.IO) { saved.read { c.track(it) != null } }
+        withContext(Dispatchers.Main) {
+            if (restored) return@withContext
+            restored = true
+            if (s != null && queue.isEmpty) {
+                queue.restore(s.queue)
+                restoredPosition = s.positionMs
+            }
+            publish()
+        }
+    }
+
+    /** onTaskRemoved and onDestroy: an asynchronous write gets lost there (f2-skills-media3 §1.3). */
+    fun saveNow() = save(blocking = true)
+
+    /** Snapshot on the main thread, write off it. Never before [restore] read the file: it would overwrite it. */
+    private fun save(blocking: Boolean = false) {
+        if (!restored) return
+        val position = player?.takeIf { it.mediaItemCount > 0 }?.currentPosition ?: restoredPosition
+        val s = queue.state().takeIf { it.items.isNotEmpty() }?.let { SavedPlayback(queue = it, positionMs = position) }
+        if (blocking) runBlocking(writer) { saved.write(s) } else scope.launch(writer) { saved.write(s) }
     }
 
     private fun toResume(forPlayback: Boolean, positionMs: Long) =
@@ -161,11 +211,12 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
     }
 
     /** The model's list in one call, paused: the intent is decided before loading (f2-skills-media3 §1.4). */
-    private fun load(p: Player, positionMs: Long = 0) {
+    private fun load(p: Player, positionMs: Long = restoredPosition) {
         p.playWhenReady = false
         p.setMediaItems(queue.paths.map(::mediaItem), queue.index, positionMs)
         p.repeatMode = queue.repeat.mode
         p.prepare()
+        restoredPosition = 0
     }
 
     private val listener = object : Player.Listener {
@@ -177,9 +228,13 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
                 apply(p, queue.advanced(to, forward))
             } // REPEAT: same track again; PLAYLIST_CHANGED: our own Load/Remove, the model already knows
             publish()
+            save()
         }
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            publish()
+            if (!isPlaying) save() // a pause
+        }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = publish()
 
@@ -190,6 +245,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
                 if (queue.isEmpty) stopAll() else apply(p, changes)
             }
             publish()
+            if (playbackState == Player.STATE_ENDED) save()
         }
 
         override fun onPlayerError(e: PlaybackException) {
@@ -205,6 +261,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
                 p.playWhenReady = play
             }
             publish()
+            save()
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -253,6 +310,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
         publish()
+        save() // the model is empty: deletes the file
     }
 
     private fun title(path: String) = (catalog.value?.track(path)?.title ?: File(path).nameWithoutExtension).lowercase()
@@ -281,7 +339,7 @@ class Playback(private val context: Context, private val catalog: StateFlow<Cata
             path = item.path,
             track = track,
             playing = p?.isPlaying == true,
-            positionMs = p?.currentPosition ?: 0,
+            positionMs = p?.currentPosition ?: restoredPosition,
             at = SystemClock.elapsedRealtime(),
             durationMs = p?.duration?.takeIf { it > 0 } ?: track?.durationMs ?: 0,
             shuffle = queue.shuffle,

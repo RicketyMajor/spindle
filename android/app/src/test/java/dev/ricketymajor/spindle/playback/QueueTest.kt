@@ -131,4 +131,14 @@ class QueueTest {
         one.dropCurrent()
         assertTrue(one.isEmpty)
     }
+
+    @Test
+    fun stateRoundTrip() {
+        val q = Queue(Random(1))
+        q.play(album, 2, shuffle = true)
+        q.cycleRepeat()
+        val r = Queue()
+        r.restore(q.state())
+        assertEquals(q.state(), r.state())
+    }
 }
