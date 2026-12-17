@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import dev.ricketymajor.spindle.library.breadcrumb
 import dev.ricketymajor.spindle.library.duration
 import dev.ricketymajor.spindle.library.filterWords
 import dev.ricketymajor.spindle.library.info
+import dev.ricketymajor.spindle.library.nowText
 import dev.ricketymajor.spindle.library.scanning
 import dev.ricketymajor.spindle.library.search
 import dev.ricketymajor.spindle.library.trackLabel
@@ -44,6 +46,7 @@ import dev.ricketymajor.spindle.playback.NowPlaying
 import dev.ricketymajor.spindle.playback.PlayContext
 import dev.ricketymajor.spindle.playback.Playback
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
+import dev.ricketymajor.spindle.ui.tui.NowLine
 import dev.ricketymajor.spindle.ui.tui.Tui
 import dev.ricketymajor.spindle.ui.tui.TuiButton
 import dev.ricketymajor.spindle.ui.tui.TuiInput
@@ -64,6 +67,7 @@ sealed interface Screen {
     data class GenreAlbums(val genre: String, val artist: String) : Screen
     data class AlbumView(val folder: String) : Screen
     data class Info(val path: String) : Screen
+    data object Sonando : Screen
 }
 
 /** One row: a root menu item (20 sp), a list row (16 sp), a grey label (14 sp) or a row of `[buttons]` (16 sp). */
@@ -99,6 +103,7 @@ fun Screen.segment(c: Catalog): String = when (this) {
     is Screen.GenreAlbums -> artist
     is Screen.AlbumView -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
     is Screen.Info -> c.track(path)?.title.orEmpty()
+    Screen.Sonando -> "sonando"
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
@@ -183,6 +188,7 @@ fun lines(
         is Screen.Info -> c.track(screen.path)?.let { t ->
             info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
         }.orEmpty()
+        Screen.Sonando -> emptyList()
     }
 }
 
@@ -195,7 +201,7 @@ private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Sc
 @Composable
 fun LibraryScreen(
     hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, now: NowPlaying?, playback: Playback,
-    onRequestAccess: () -> Unit, onReindex: () -> Unit,
+    onRequestAccess: () -> Unit, onReindex: () -> Unit, openNow: Int = 0,
 ) {
     // ponytail: the manifest's configChanges keeps both across rotation/theme/font; after process death both reset
     // together (a saved filter over a reset stack turned the root into a search). rememberSaveable both if that bites.
@@ -213,6 +219,9 @@ fun LibraryScreen(
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
         if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
+    }
+    LaunchedEffect(openNow) {
+        if (openNow > 0 && stack.last() != Screen.Sonando) stack.add(Screen.Sonando)
     }
     Column(
         Modifier
@@ -235,6 +244,11 @@ fun LibraryScreen(
             catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
             else -> {
                 val screen = stack.last()
+                if (screen == Screen.Sonando) {
+                    if (now != null) NowPlayingScreen(now, catalog, playback, onInfo = { go(Screen.Info(it), "") })
+                    else BasicText("nada suena", style = Tui.Small)
+                    return@Column
+                }
                 val rows = remember(screen, catalog, query, order, now?.path) {
                     if (screen == Screen.Root && query.startsWith(":")) {
                         // Decision 10: typed commands, like Bare's `:`.
@@ -246,6 +260,12 @@ fun LibraryScreen(
                     }
                 }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
+                if (now != null) {
+                    val title = now.track?.title ?: File(now.path).nameWithoutExtension
+                    NowLine(nowText(title, now.track?.artist.orEmpty(), now.playing), duration(livePosition(now)), now.playing) {
+                        go(Screen.Sonando, "")
+                    }
+                }
                 TuiInput(
                     value = query,
                     onValueChange = { query = it },

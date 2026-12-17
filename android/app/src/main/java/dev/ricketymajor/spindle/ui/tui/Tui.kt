@@ -2,6 +2,7 @@ package dev.ricketymajor.spindle.ui.tui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -27,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ricketymajor.spindle.R
+import dev.ricketymajor.spindle.library.duration
+import dev.ricketymajor.spindle.library.progressBar
 
 /** Visual language shared with Bare: black, text, monospace, one amber accent for what's playing. */
 object Tui {
@@ -126,5 +136,48 @@ fun TuiInput(value: String, onValueChange: (String) -> Unit, onEnter: () -> Unit
             )
             if (value.isEmpty() && hint != null) BasicText(hint, Modifier.align(Alignment.CenterEnd), style = Tui.Small)
         }
+    }
+}
+
+/** The fixed line above the input (design F2, decision 2): amber while playing, grey in pause. Tap → sonando. */
+@Composable
+fun NowLine(text: String, time: String, playing: Boolean, onClick: () -> Unit) {
+    val style = Tui.Detail.copy(color = if (playing) Tui.Accent else Tui.Secondary)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Tui.MinTouch).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(text, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText("  $time", style = style)
+    }
+}
+
+/** `[████░░░░] 2:31 / 4:15`; the bar can be dragged and seeks when released (SPEC 5.4). */
+@Composable
+fun TuiProgress(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) } // 0..1 while dragging
+    var width by remember { mutableIntStateOf(1) }
+    val shown = drag?.let { (it * durationMs).toLong() } ?: positionMs
+    Row(Modifier.heightIn(min = Tui.MinTouch), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            progressBar(shown, durationMs),
+            Modifier
+                .onSizeChanged { width = it.width.coerceAtLeast(1) }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { drag = (it.x / width).coerceIn(0f, 1f) },
+                        onDragEnd = {
+                            drag?.let { f -> onSeek((f * durationMs).toLong()) }
+                            drag = null
+                        },
+                        onDragCancel = { drag = null },
+                    ) { change, _ ->
+                        change.consume()
+                        drag = (change.position.x / width).coerceIn(0f, 1f)
+                    }
+                },
+            style = Tui.Detail,
+        )
+        BasicText(" ${duration(shown)} / ${duration(durationMs)}", style = Tui.Detail)
     }
 }
