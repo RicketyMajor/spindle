@@ -1,6 +1,7 @@
 package dev.ricketymajor.spindle.ui.tui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,34 +68,37 @@ fun TuiItem(label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)?
 
 /** Controls are words, not icons: `[label]`. */
 @Composable
-fun TuiButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TuiButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Tui.Item) {
     Box(
         modifier.heightIn(min = Tui.MinTouch).clickable(onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
-        BasicText("[$label]", style = Tui.Item)
+        BasicText("[$label]", style = style)
     }
 }
 
-/** A 16 sp list row: label cut with …, optional right text (a duration) and a grey second line. */
+/** A 16 sp list row: label cut with …, optional right text (a duration), a grey second line; amber when it's playing. */
 @Composable
 fun TuiRow(
     label: String,
     modifier: Modifier = Modifier,
     trailing: String? = null,
     secondary: String? = null,
+    accent: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val style = if (accent) Tui.Detail.copy(color = Tui.Accent) else Tui.Detail
+    val tap = if (onClick != null || onLongClick != null) {
+        Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+    } else Modifier
     Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Tui.MinTouch)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        modifier.fillMaxWidth().heightIn(min = Tui.MinTouch).then(tap),
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(label, Modifier.weight(1f), style = Tui.Detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (trailing != null) BasicText("  $trailing", style = Tui.Detail)
+            BasicText(label, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (trailing != null) BasicText("  $trailing", style = style)
         }
         if (secondary != null) BasicText(secondary, style = Tui.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

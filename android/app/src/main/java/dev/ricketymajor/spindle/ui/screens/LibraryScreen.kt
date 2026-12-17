@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import dev.ricketymajor.spindle.library.AlbumOrder
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.Group
 import dev.ricketymajor.spindle.library.ScanState
+import dev.ricketymajor.spindle.library.Track
 import dev.ricketymajor.spindle.library.albumHeader
 import dev.ricketymajor.spindle.library.albumLabel
 import dev.ricketymajor.spindle.library.breadcrumb
@@ -38,6 +40,9 @@ import dev.ricketymajor.spindle.library.info
 import dev.ricketymajor.spindle.library.scanning
 import dev.ricketymajor.spindle.library.search
 import dev.ricketymajor.spindle.library.trackLabel
+import dev.ricketymajor.spindle.playback.NowPlaying
+import dev.ricketymajor.spindle.playback.PlayContext
+import dev.ricketymajor.spindle.playback.Playback
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.Tui
 import dev.ricketymajor.spindle.ui.tui.TuiButton
@@ -45,6 +50,7 @@ import dev.ricketymajor.spindle.ui.tui.TuiInput
 import dev.ricketymajor.spindle.ui.tui.TuiItem
 import dev.ricketymajor.spindle.ui.tui.TuiRow
 import java.io.File
+import kotlin.random.Random
 
 /** Every screen of the library. A stack of these is the navigation (no navigation library). */
 sealed interface Screen {
@@ -60,16 +66,26 @@ sealed interface Screen {
     data class Info(val path: String) : Screen
 }
 
-/** One row: a root menu item (20 sp), a list row (16 sp) or a grey label (14 sp). */
+/** One row: a root menu item (20 sp), a list row (16 sp), a grey label (14 sp) or a row of `[buttons]` (16 sp). */
 data class Line(
     val label: String,
     val kind: Kind = Kind.Row,
     val trailing: String? = null,
     val secondary: String? = null,
+    val accent: Boolean = false, // the playing track, in amber (F2)
+    val buttons: List<Pair<String, () -> Unit>> = emptyList(),
+    val hold: (() -> Unit)? = null, // long press
     val open: (() -> Unit)? = null,
 ) {
-    enum class Kind { Menu, Row, Label }
+    enum class Kind { Menu, Row, Label, Buttons }
 }
+
+/** What rows can do besides navigating (F2). */
+class Actions(
+    val now: String? = null, // the playing track's path
+    val play: (PlayContext, Int, Boolean?) -> Unit = { _, _, _ -> },
+    val hold: (String) -> Unit = {}, // long press on a track
+)
 
 /** The breadcrumb segment of each screen, lowercase (decision 5). */
 fun Screen.segment(c: Catalog): String = when (this) {
@@ -86,66 +102,88 @@ fun Screen.segment(c: Catalog): String = when (this) {
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
-fun lines(screen: Screen, c: Catalog, query: String, root: File, order: AlbumOrder, onOrder: () -> Unit, go: (Screen, String) -> Unit): List<Line> = when (screen) {
-    Screen.Root -> if (query.isBlank()) listOf(
-        Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
-        Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
-        Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
-        Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
-    ) else search(c, query).let { found ->
-        if (found.isEmpty) listOf(Line("sin resultados", Line.Kind.Label)) else buildList {
-            // Decision 9: artistas → álbumes → canciones, 3 each, `› ver todos (n)` keeps the query as the list's filter.
-            fun <T> group(title: String, g: Group<T>, all: Screen, row: (T) -> Line) {
-                if (g.total == 0) return
-                add(Line(title, Line.Kind.Label))
-                g.top.forEach { add(row(it)) }
-                if (g.total > g.top.size) add(Line("› ver todos (${g.total})") { go(all, query) })
-            }
-            group("artistas", found.artists, Screen.Artists) { a -> Line("› ${a.lowercase()}") { go(Screen.ArtistAlbums(a), "") } }
-            group("álbumes", found.albums, Screen.Albums) { a -> Line("› ${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") } }
-            group("canciones", found.songs, Screen.Songs) { t -> Line("› ${t.title} · ${t.artist}".lowercase()) { go(Screen.Info(t.path), "") } }
-        }
+fun lines(
+    screen: Screen, c: Catalog, query: String, root: File, order: AlbumOrder, onOrder: () -> Unit,
+    go: (Screen, String) -> Unit, actions: Actions = Actions(),
+): List<Line> {
+    val ctx = screen.playContext(c, query)
+    // S6: [reproducir] [aleatorio] on top, under the header
+    val buttons = ctx?.let { x ->
+        Line("", Line.Kind.Buttons, buttons = listOf(
+            "reproducir" to { actions.play(x, 0, false) },
+            "aleatorio" to { actions.play(x, Random.nextInt(x.paths.size), true) },
+        ))
     }
-    Screen.Artists -> c.artists.filterWords(query, c::key, { it }).map { a ->
-        Line(a.lowercase()) { go(Screen.ArtistAlbums(a), "") }
-    }
-    is Screen.ArtistAlbums -> albumsByYear(c.albumsOf(screen.artist), c, query, go)
-    Screen.Albums -> listOf(Line("orden: ${order.label}", Line.Kind.Label, open = onOrder)) + // decision 17
-        c.albumsBy(order).filterWords(query, c::key, { it.title }).map { a ->
-            Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
-        }
-    Screen.Songs -> c.songs.filterWords(query, c::key, { it.title }, { it.artist }).map { t ->
-        Line("${t.title} · ${t.artist}".lowercase()) { go(Screen.Info(t.path), "") }
-    }
-    Screen.Genres -> c.genres.filterWords(query, c::key, { it }).map { g ->
-        Line(g) { go(Screen.GenreArtists(g), "") }
-    }
-    is Screen.GenreArtists -> c.artistsOf(screen.genre).filterWords(query, c::key, { it }).map { a ->
-        Line(a.lowercase()) { go(Screen.GenreAlbums(screen.genre, a), "") }
-    }
-    is Screen.GenreAlbums -> albumsByYear(c.albumsOf(screen.artist, screen.genre), c, query, go)
-    is Screen.AlbumView -> c.album(screen.folder)?.let { a ->
-        val label = albumLabel(a.tracks)
-        val discs = a.tracks.map { it.discNo ?: 1 }.distinct().size > 1
-        buildList {
-            add(Line(albumHeader(a), Line.Kind.Label))
-            var disc: Int? = null
-            a.tracks.filterWords(query, c::key, { it.title }).forEach { t ->
-                if (discs && (t.discNo ?: 1) != disc) {
-                    disc = t.discNo ?: 1
-                    add(Line("disco $disc", Line.Kind.Label))
+    fun trackRows(t: Track, label: String, trailing: String? = null, secondary: String? = null): List<Line> = listOf(Line(
+        label, trailing = trailing, secondary = secondary, accent = t.path == actions.now,
+        hold = { actions.hold(t.path) },
+        open = { if (ctx != null) actions.play(ctx, ctx.paths.indexOf(t.path).coerceAtLeast(0), null) },
+    ))
+    fun mark(t: Track, otherwise: String) = if (t.path == actions.now) "▶ " else otherwise
+    return when (screen) {
+        Screen.Root -> if (query.isBlank()) listOf(
+            Line("artistas", Line.Kind.Menu) { go(Screen.Artists, "") },
+            Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
+            Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
+            Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
+        ) else search(c, query).let { found ->
+            if (found.isEmpty) listOf(Line("sin resultados", Line.Kind.Label)) else buildList {
+                // Decision 9: artistas → álbumes → canciones, 3 each, `› ver todos (n)` keeps the query as the list's filter.
+                fun <T> group(title: String, g: Group<T>, all: Screen, rows: (T) -> List<Line>) {
+                    if (g.total == 0) return
+                    add(Line(title, Line.Kind.Label))
+                    g.top.forEach { addAll(rows(it)) }
+                    if (g.total > g.top.size) add(Line("› ver todos (${g.total})") { go(all, query) })
                 }
-                add(Line(
-                    "${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}",
-                    trailing = duration(t.durationMs),
-                    secondary = trackLabel(t, label)?.let { "[$it]" }, // decision 14
-                ) { go(Screen.Info(t.path), "") })
+                group("artistas", found.artists, Screen.Artists) { a -> listOf(Line("› ${a.lowercase()}") { go(Screen.ArtistAlbums(a), "") }) }
+                group("álbumes", found.albums, Screen.Albums) { a -> listOf(Line("› ${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }) }
+                group("canciones", found.songs, Screen.Songs) { t -> trackRows(t, mark(t, "› ") + "${t.title} · ${t.artist}".lowercase()) }
             }
         }
-    }.orEmpty()
-    is Screen.Info -> c.track(screen.path)?.let { t ->
-        info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
-    }.orEmpty()
+        Screen.Artists -> c.artists.filterWords(query, c::key, { it }).map { a ->
+            Line(a.lowercase()) { go(Screen.ArtistAlbums(a), "") }
+        }
+        is Screen.ArtistAlbums -> listOfNotNull(buttons) + albumsByYear(c.albumsOf(screen.artist), c, query, go)
+        Screen.Albums -> listOf(Line("orden: ${order.label}", Line.Kind.Label, open = onOrder)) + // decision 17
+            c.albumsBy(order).filterWords(query, c::key, { it.title }).map { a ->
+                Line("${a.title} · ${a.albumArtist}".lowercase()) { go(Screen.AlbumView(a.folder), "") }
+            }
+        Screen.Songs -> listOfNotNull(buttons) + c.songs.filterWords(query, c::key, { it.title }, { it.artist }).flatMap { t ->
+            trackRows(t, mark(t, "") + "${t.title} · ${t.artist}".lowercase())
+        }
+        Screen.Genres -> c.genres.filterWords(query, c::key, { it }).map { g ->
+            Line(g) { go(Screen.GenreArtists(g), "") }
+        }
+        is Screen.GenreArtists -> listOfNotNull(buttons) + c.artistsOf(screen.genre).filterWords(query, c::key, { it }).map { a ->
+            Line(a.lowercase()) { go(Screen.GenreAlbums(screen.genre, a), "") }
+        }
+        is Screen.GenreAlbums -> albumsByYear(c.albumsOf(screen.artist, screen.genre), c, query, go)
+        is Screen.AlbumView -> c.album(screen.folder)?.let { a ->
+            val label = albumLabel(a.tracks)
+            val discs = a.tracks.map { it.discNo ?: 1 }.distinct().size > 1
+            buildList {
+                add(Line(albumHeader(a), Line.Kind.Label))
+                buttons?.let { add(it) }
+                var disc: Int? = null
+                a.tracks.filterWords(query, c::key, { it.title }).forEach { t ->
+                    if (discs && (t.discNo ?: 1) != disc) {
+                        disc = t.discNo ?: 1
+                        add(Line("disco $disc", Line.Kind.Label))
+                    }
+                    val n = t.trackNo?.toString() ?: ""
+                    val number = if (t.path == actions.now) "▶$n".padStart(2) else n.padStart(2)
+                    addAll(trackRows(
+                        t, "$number  ${t.title.lowercase()}",
+                        trailing = duration(t.durationMs),
+                        secondary = trackLabel(t, label)?.let { "[$it]" }, // decision 14
+                    ))
+                }
+            }
+        }.orEmpty()
+        is Screen.Info -> c.track(screen.path)?.let { t ->
+            info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
+        }.orEmpty()
+    }
 }
 
 /** `2019  señales`: an artist's albums, by year. */
@@ -155,7 +193,10 @@ private fun albumsByYear(albums: List<Album>, c: Catalog, query: String, go: (Sc
     }
 
 @Composable
-fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, onRequestAccess: () -> Unit, onReindex: () -> Unit) {
+fun LibraryScreen(
+    hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanState, now: NowPlaying?, playback: Playback,
+    onRequestAccess: () -> Unit, onReindex: () -> Unit,
+) {
     // ponytail: the manifest's configChanges keeps both across rotation/theme/font; after process death both reset
     // together (a saved filter over a reset stack turned the root into a search). rememberSaveable both if that bites.
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
@@ -167,6 +208,8 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
         order = order.next()
         prefs.edit().putInt("orden_albumes", order.ordinal).apply()
     }
+    // F2 block A: a long press opens `info` (block C turns it into the menu).
+    val actions = Actions(now = now?.path, play = playback::play, hold = { path -> go(Screen.Info(path), "") })
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
         if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
@@ -192,14 +235,14 @@ fun LibraryScreen(hasAccess: Boolean, root: File, catalog: Catalog?, scan: ScanS
             catalog.songs.isEmpty() && scan == ScanState.Done -> BasicText("la biblioteca está vacía", style = Tui.Small)
             else -> {
                 val screen = stack.last()
-                val rows = remember(screen, catalog, query, order) {
+                val rows = remember(screen, catalog, query, order, now?.path) {
                     if (screen == Screen.Root && query.startsWith(":")) {
                         // Decision 10: typed commands, like Bare's `:`.
                         listOf(":reindexar").filter { it.startsWith(query.trim()) }.map { cmd ->
                             Line(cmd) { query = ""; onReindex() }
                         }
                     } else {
-                        lines(screen, catalog, query, root, order, onOrder, go)
+                        lines(screen, catalog, query, root, order, onOrder, go, actions)
                     }
                 }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
@@ -224,5 +267,11 @@ private fun LineView(line: Line) = when (line.kind) {
         ),
         style = Tui.Small,
     )
-    Line.Kind.Row -> TuiRow(line.label, trailing = line.trailing, secondary = line.secondary, onClick = line.open)
+    Line.Kind.Row -> TuiRow(
+        line.label, trailing = line.trailing, secondary = line.secondary, accent = line.accent,
+        onClick = line.open, onLongClick = line.hold,
+    )
+    Line.Kind.Buttons -> Row {
+        line.buttons.forEach { (label, action) -> TuiButton(label, action, Modifier.padding(end = 12.dp), style = Tui.Detail) }
+    }
 }

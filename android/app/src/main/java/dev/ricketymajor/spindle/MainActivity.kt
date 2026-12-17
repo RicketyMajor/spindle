@@ -26,7 +26,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val catalog by container.catalog.collectAsState()
             val scan by container.scanner.state.collectAsState()
-            LibraryScreen(hasAccess, container.root, catalog, scan, ::requestAccess, onReindex = { container.scope.launch { container.scanner.scan(full = true) } })
+            val now by container.playback.now.collectAsState()
+            LibraryScreen(hasAccess, container.root, catalog, scan, now, container.playback, ::requestAccess, onReindex = { container.scope.launch { container.scanner.scan(full = true) } })
         }
     }
 
