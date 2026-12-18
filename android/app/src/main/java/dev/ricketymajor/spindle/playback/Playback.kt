@@ -3,6 +3,8 @@ package dev.ricketymajor.spindle.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
@@ -16,6 +18,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.Track
+import dev.ricketymajor.spindle.userdata.PlayLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +66,7 @@ class Playback(
     private val catalog: StateFlow<Catalog?>,
     private val saved: Saved,
     private val scope: CoroutineScope,
+    private val log: PlayLog,
 ) {
     private val queue = Queue()
     private var player: Player? = null
@@ -75,6 +79,9 @@ class Playback(
     private var restoredPosition = 0L
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val writer = Dispatchers.IO.limitedParallelism(1) // writes in order; the last snapshot wins
+    private val main = Handler(Looper.getMainLooper())
+    private val count = PlayCount(SystemClock::elapsedRealtime)
+    private val countCheck = Runnable { checkCount() }
 
     private val state = MutableStateFlow<NowPlaying?>(null)
     val now: StateFlow<NowPlaying?> = state
@@ -134,6 +141,7 @@ class Playback(
     }
 
     fun detach() {
+        main.removeCallbacks(countCheck)
         saveNow()
         player?.takeIf { it.mediaItemCount > 0 }?.let { restoredPosition = it.currentPosition } // the line and a resumption keep it
         player?.removeListener(listener)
@@ -183,6 +191,28 @@ class Playback(
         if (blocking) runBlocking(writer) { saved.write(s) } else scope.launch(writer) { saved.write(s) }
     }
 
+    /** A new track or loop starts counting; the previous one was already checked. */
+    private fun startCount() {
+        val p = player ?: return
+        count.start(queue.current?.let { catalog.value?.track(it.path)?.durationMs } ?: 0, p.isPlaying)
+        scheduleCount()
+    }
+
+    private fun checkCount() {
+        if (count.check()) {
+            val key = queue.current?.let { catalog.value?.track(it.path)?.key }
+            if (key != null) scope.launch(writer) { log.add(key) }
+            save() // the position too: a kill after this resumes from here (design § Conteo)
+        }
+        scheduleCount()
+    }
+
+    /** One callback at the threshold, if the track keeps playing; cancelled by any event. Not polling. */
+    private fun scheduleCount() {
+        main.removeCallbacks(countCheck)
+        count.remaining()?.let { main.postDelayed(countCheck, it) }
+    }
+
     private fun toResume(forPlayback: Boolean, positionMs: Long) =
         if (forPlayback) MediaSession.MediaItemsWithStartPosition(queue.paths.map(::mediaItem), queue.index, positionMs)
         else MediaSession.MediaItemsWithStartPosition(listOf(mediaItem(queue.current!!.path)), 0, positionMs)
@@ -230,11 +260,16 @@ class Playback(
                 val forward = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || to == (queue.index + 1) % p.mediaItemCount
                 apply(p, queue.advanced(to, forward))
             } // REPEAT: same track again; PLAYLIST_CHANGED: our own Load/Remove, the model already knows
+            // Every reason starts a count (REPEAT is a new loop). No check here: queue.current is already the new track,
+            // and the threshold callback (<= 50 %) always fires before a natural end.
+            startCount()
             publish()
             save()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            count.playing(isPlaying)
+            checkCount()
             publish()
             if (!isPlaying) save() // a pause
         }
@@ -243,6 +278,10 @@ class Playback(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val p = player ?: return
+            if (playbackState == Player.STATE_READY) {
+                count.knownDuration(p.duration) // only when the index had none (C.TIME_UNSET is negative: ignored)
+                scheduleCount()
+            }
             if (playbackState == Player.STATE_ENDED) {
                 val changes = queue.onEnded()
                 if (queue.isEmpty) stopAll() else apply(p, changes)

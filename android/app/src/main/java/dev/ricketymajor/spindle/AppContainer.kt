@@ -2,12 +2,14 @@ package dev.ricketymajor.spindle
 
 import android.content.Context
 import android.os.Environment
+import android.util.Log
 import androidx.room.Room
 import dev.ricketymajor.spindle.library.Catalog
 import dev.ricketymajor.spindle.library.LibraryDatabase
 import dev.ricketymajor.spindle.library.Scanner
 import dev.ricketymajor.spindle.playback.Playback
 import dev.ricketymajor.spindle.playback.Saved
+import dev.ricketymajor.spindle.userdata.PlayLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,5 +36,11 @@ class AppContainer(context: Context) {
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The single entry point to playback (design F2). Main thread. */
-    val playback = Playback(context.applicationContext, catalog, Saved(File(context.filesDir, "sonando.json")), scope)
+    val playback = Playback(
+        context.applicationContext,
+        catalog,
+        Saved(File(context.filesDir, "sonando.json")),
+        scope,
+        PlayLog(File(root.parentFile, "Datos/escuchas.tsv"), onError = { Log.w("SpindlePlay", "escuchas.tsv: ${it.javaClass.simpleName}") }),
+    )
 }
