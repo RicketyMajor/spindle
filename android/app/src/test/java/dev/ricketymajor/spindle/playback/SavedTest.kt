@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class SavedTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -60,5 +61,12 @@ class SavedTest {
         Saved(file).write(state)
         Saved(file).write(null)
         assertFalse(file.exists())
+    }
+
+    @Test
+    fun aWriteThatFailsIsReportedNotThrown() { // a coroutine or onDestroy would crash the app
+        val errors = mutableListOf<Exception>()
+        Saved(File(tmp.newFile("no-es-carpeta"), "sonando.json"), onError = { errors += it }).write(state)
+        assertEquals(1, errors.size)
     }
 }

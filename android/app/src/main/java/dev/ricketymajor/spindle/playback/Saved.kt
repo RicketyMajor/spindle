@@ -4,12 +4,13 @@ import dev.ricketymajor.spindle.userdata.writeAtomic
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 
 @Serializable
 data class SavedPlayback(val version: Int = 1, val queue: QueueState, val positionMs: Long)
 
 /** `files/sonando.json` (ADR-009): the model and the position, written atomically. */
-class Saved(private val file: File) {
+class Saved(private val file: File, private val onError: (Exception) -> Unit = {}) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Null or an empty model deletes the file: nothing to resume. */
@@ -18,7 +19,11 @@ class Saved(private val file: File) {
             file.delete()
             return
         }
-        writeAtomic(file, json.encodeToString(SavedPlayback.serializer(), s).toByteArray())
+        try {
+            writeAtomic(file, json.encodeToString(SavedPlayback.serializer(), s).toByteArray())
+        } catch (e: IOException) { // disk full: the old file stays; thrown, it would crash a coroutine or onDestroy
+            onError(e)
+        }
     }
 
     /** Null when there's nothing usable. A file that can't be read is deleted and Spindle starts empty (design § Errores). */

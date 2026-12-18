@@ -39,7 +39,7 @@ class AppContainer(context: Context) {
     val playback = Playback(
         context.applicationContext,
         catalog,
-        Saved(File(context.filesDir, "sonando.json")),
+        Saved(File(context.filesDir, "sonando.json"), onError = { Log.w("SpindlePlay", "sonando.json: ${it.javaClass.simpleName}") }),
         scope,
         PlayLog(File(root.parentFile, "Datos/escuchas.tsv"), onError = { Log.w("SpindlePlay", "escuchas.tsv: ${it.javaClass.simpleName}") }),
     )
