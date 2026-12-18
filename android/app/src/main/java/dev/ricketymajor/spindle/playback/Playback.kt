@@ -145,11 +145,14 @@ class Playback(
         publish()
     }
 
-    /** Media3 asks what to resume when a controller plays with no item (Bluetooth, the system card): the model in memory. */
+    /** Media3 asks what to resume when a controller plays with no item (Bluetooth, the system card): the model, one source of truth. */
     fun resumption(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
-        if (queue.isEmpty) result.setException(UnsupportedOperationException("nada que retomar"))
-        else result.set(toResume(isForPlayback, positionMs = restoredPosition))
+        scope.launch(Dispatchers.Main) { // with Spindle closed the model isn't loaded yet: wait for the catalog and the file
+            restore()
+            if (queue.isEmpty) result.setException(UnsupportedOperationException("nada que retomar"))
+            else result.set(toResume(isForPlayback, restoredPosition))
+        }
         return result
     }
 

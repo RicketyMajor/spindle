@@ -49,6 +49,11 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        playback.saveNow()
+        super.onTaskRemoved(rootIntent) // Media3's rule: playing → keeps playing; otherwise stops
+    }
+
     override fun onDestroy() {
         playback.detach()
         session?.run {
