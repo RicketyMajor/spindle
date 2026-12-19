@@ -277,7 +277,11 @@ class Playback(
             if (!isPlaying) save() // a pause
         }
 
-        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = publish()
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            publish()
+            // In pause the bar is the only thing that moves the position: keep it for a cold resume (user, 2026-11-14).
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && player?.playWhenReady == false) save()
+        }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val p = player ?: return
