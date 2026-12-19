@@ -175,6 +175,8 @@ class Playback(
             if (s != null && queue.isEmpty) {
                 queue.restore(s.queue)
                 restoredPosition = s.positionMs
+                // A cold Bluetooth resumption attached the player before this ran: Media3 sets the items, not the mode.
+                player?.repeatMode = queue.repeat.mode
             }
             publish()
         }
@@ -195,6 +197,7 @@ class Playback(
     private fun startCount() {
         val p = player ?: return
         count.start(queue.current?.let { catalog.value?.track(it.path)?.durationMs } ?: 0, p.isPlaying)
+        count.knownDuration(p.duration) // gapless: no new STATE_READY after an automatic transition
         scheduleCount()
     }
 
@@ -316,6 +319,7 @@ class Playback(
             if (repeatMode == queue.repeat.mode) return
             queue.setRepeat(repeatOf(repeatMode))
             publish()
+            save()
         }
     }
 
