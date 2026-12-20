@@ -37,9 +37,18 @@ Write-Host 'Instalado.'
 Write-Host 'Acceso a todos los archivos: concedido.'
 # HyperOS resets autostart (MIUI op 10008) ~9 s after each install and on every boot (Bare docs/DISPOSITIVO.md).
 # Without it, play from Bluetooth with Spindle closed may not start the service (design F2, decision 6).
+# The reset can land right after our grant (session 13 read "No operations"): read it back and grant again until it holds.
 Start-Sleep -Seconds 10
 & $adb shell appops set $pkg 10008 allow
-Write-Host "Inicio automático: $((& $adb shell appops get $pkg 10008 | Out-String).Trim())"
+$autostart = ''
+for ($i = 0; $i -lt 4; $i++) {
+    Start-Sleep -Seconds 5
+    $autostart = (& $adb shell appops get $pkg 10008 | Out-String).Trim()
+    if ($autostart -match 'allow') { break }
+    & $adb shell appops set $pkg 10008 allow
+}
+Write-Host "Inicio automático: $autostart"
+if ($autostart -notmatch 'allow') { Write-Warning "Inicio automático sin conceder: adb shell appops set $pkg 10008 allow" }
 
 if ($PushTestLib) {
     $lib = Join-Path $root 'testlib\Biblioteca'
