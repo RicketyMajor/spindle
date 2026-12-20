@@ -68,6 +68,7 @@ sealed interface Screen {
     data class AlbumView(val folder: String) : Screen
     data class Info(val path: String) : Screen
     data object Sonando : Screen
+    data object Cola : Screen
 }
 
 /** One row: a root menu item (20 sp), a list row (16 sp), a grey label (14 sp) or a row of `[buttons]` (16 sp). */
@@ -93,6 +94,7 @@ class Actions(
     val closeMenu: () -> Unit = {},
     val playNext: (List<String>) -> Unit = {},
     val addToEnd: (List<String>) -> Unit = {},
+    val queued: Int = 0, // pending queue entries: the root shows `cola (n)`
 )
 
 /** The breadcrumb segment of each screen, lowercase (decision 5). */
@@ -108,6 +110,7 @@ fun Screen.segment(c: Catalog): String = when (this) {
     is Screen.AlbumView -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
     is Screen.Info -> c.track(path)?.title.orEmpty()
     Screen.Sonando -> "sonando"
+    Screen.Cola -> "cola"
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
@@ -140,7 +143,8 @@ fun lines(
             Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
             Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
             Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
-        ) else search(c, query).let { found ->
+        ) + listOfNotNull(Line("cola (${actions.queued})", Line.Kind.Menu) { go(Screen.Cola, "") }.takeIf { actions.queued > 0 })
+        else search(c, query).let { found ->
             if (found.isEmpty) listOf(Line("sin resultados", Line.Kind.Label)) else buildList {
                 // Decision 9: artistas → álbumes → canciones, 3 each, `› ver todos (n)` keeps the query as the list's filter.
                 fun <T> group(title: String, g: Group<T>, all: Screen, rows: (T) -> List<Line>) {
@@ -197,7 +201,7 @@ fun lines(
         is Screen.Info -> c.track(screen.path)?.let { t ->
             info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
         }.orEmpty()
-        Screen.Sonando -> emptyList()
+        Screen.Sonando, Screen.Cola -> emptyList()
     }
 }
 
@@ -227,7 +231,7 @@ fun LibraryScreen(
     val actions = Actions(
         now = now?.path, play = playback::play, menu = menu,
         hold = { p -> menu = if (menu == p) null else p }, closeMenu = { menu = null },
-        playNext = playback::playNext, addToEnd = playback::addToEnd,
+        playNext = playback::playNext, addToEnd = playback::addToEnd, queued = now?.queued?.size ?: 0,
     )
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
@@ -263,7 +267,12 @@ fun LibraryScreen(
                     else BasicText("nada suena", style = Tui.Small)
                     return@Column
                 }
-                val rows = remember(screen, catalog, query, order, now?.path, menu) {
+                if (screen == Screen.Cola) {
+                    if (now != null && now.queued.isNotEmpty()) QueueScreen(now, catalog, playback)
+                    else BasicText("la cola está vacía", style = Tui.Small)
+                    return@Column
+                }
+                val rows = remember(screen, catalog, query, order, now?.path, menu, now?.queued?.size) {
                     if (screen == Screen.Root && query.startsWith(":")) {
                         // Decision 10: typed commands, like Bare's `:`.
                         listOf(":reindexar").filter { it.startsWith(query.trim()) }.map { cmd ->
