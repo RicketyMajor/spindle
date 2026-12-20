@@ -89,6 +89,10 @@ class Actions(
     val now: String? = null, // the playing track's path
     val play: (PlayContext, Int, Boolean?) -> Unit = { _, _, _ -> },
     val hold: (String) -> Unit = {}, // long press on a track
+    val menu: String? = null, // the track whose long-press menu is open (decision 12)
+    val closeMenu: () -> Unit = {},
+    val playNext: (List<String>) -> Unit = {},
+    val addToEnd: (List<String>) -> Unit = {},
 )
 
 /** The breadcrumb segment of each screen, lowercase (decision 5). */
@@ -114,16 +118,21 @@ fun lines(
     val ctx = screen.playContext(c, query)
     // S6: [reproducir] [aleatorio] on top, under the header
     val buttons = ctx?.let { x ->
-        Line("", Line.Kind.Buttons, buttons = listOf(
-            "reproducir" to { actions.play(x, 0, false) },
-            "aleatorio" to { actions.play(x, Random.nextInt(x.paths.size), true) },
-        ))
+        Line("", Line.Kind.Buttons, buttons = buildList {
+            add("reproducir" to { actions.play(x, 0, false) })
+            add("aleatorio" to { actions.play(x, Random.nextInt(x.paths.size), true) })
+            if (screen is Screen.AlbumView) add("+ cola" to { actions.addToEnd(x.paths) }) // answer 8
+        })
     }
     fun trackRows(t: Track, label: String, trailing: String? = null, secondary: String? = null): List<Line> = listOf(Line(
         label, trailing = trailing, secondary = secondary, accent = t.path == actions.now,
         hold = { actions.hold(t.path) },
         open = { if (ctx != null) actions.play(ctx, ctx.paths.indexOf(t.path).coerceAtLeast(0), null) },
-    ))
+    )) + if (t.path != actions.menu) emptyList() else listOf(
+        Line("    reproducir a continuación", Line.Kind.Label) { actions.playNext(listOf(t.path)); actions.closeMenu() },
+        Line("    agregar al final de la cola", Line.Kind.Label) { actions.addToEnd(listOf(t.path)); actions.closeMenu() },
+        Line("    info", Line.Kind.Label) { actions.closeMenu(); go(Screen.Info(t.path), "") },
+    )
     fun mark(t: Track, otherwise: String) = if (t.path == actions.now) "▶ " else otherwise
     return when (screen) {
         Screen.Root -> if (query.isBlank()) listOf(
@@ -207,17 +216,22 @@ fun LibraryScreen(
     // together (a saved filter over a reset stack turned the root into a search). rememberSaveable both if that bites.
     val stack = remember { mutableStateListOf<Screen>(Screen.Root) }
     var query by remember { mutableStateOf("") }
-    val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter }
+    var menu by remember { mutableStateOf<String?>(null) }
+    val go: (Screen, String) -> Unit = { screen, filter -> stack.add(screen); query = filter; menu = null }
     val prefs = LocalContext.current.getSharedPreferences("spindle", Context.MODE_PRIVATE)
     var order by remember { mutableStateOf(AlbumOrder.entries.getOrElse(prefs.getInt("orden_albumes", 0)) { AlbumOrder.TITLE }) }
     val onOrder = {
         order = order.next()
         prefs.edit().putInt("orden_albumes", order.ordinal).apply()
     }
-    // F2 block A: a long press opens `info` (block C turns it into the menu).
-    val actions = Actions(now = now?.path, play = playback::play, hold = { path -> go(Screen.Info(path), "") })
+    val actions = Actions(
+        now = now?.path, play = playback::play, menu = menu,
+        hold = { p -> menu = if (menu == p) null else p }, closeMenu = { menu = null },
+        playNext = playback::playNext, addToEnd = playback::addToEnd,
+    )
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
+        menu = null
         if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
     }
     LaunchedEffect(openNow) {
@@ -249,7 +263,7 @@ fun LibraryScreen(
                     else BasicText("nada suena", style = Tui.Small)
                     return@Column
                 }
-                val rows = remember(screen, catalog, query, order, now?.path) {
+                val rows = remember(screen, catalog, query, order, now?.path, menu) {
                     if (screen == Screen.Root && query.startsWith(":")) {
                         // Decision 10: typed commands, like Bare's `:`.
                         listOf(":reindexar").filter { it.startsWith(query.trim()) }.map { cmd ->

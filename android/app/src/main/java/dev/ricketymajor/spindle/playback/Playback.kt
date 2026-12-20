@@ -112,6 +112,37 @@ class Playback(
 
     fun seek(positionMs: Long) = withPlayer { it.seekTo(positionMs) }
 
+    fun playNext(paths: List<String>) = edit { queue.playNext(paths) }
+    fun addToEnd(paths: List<String>) = edit { queue.addToEnd(paths) }
+    fun moveQueued(from: Int, to: Int) = edit { queue.move(from, to) }
+    fun removeQueued(k: Int) = edit { queue.remove(k) }
+    fun clearQueue() = edit { queue.clear() }
+    fun playQueued(k: Int) = edit { queue.playQueued(k) }
+
+    /** Queue edits go to ExoPlayer when it has the list; a paused restored model changes only (loaded at the next play). */
+    private fun edit(change: () -> List<Change>) {
+        val wasEmpty = queue.isEmpty
+        val changes = change()
+        if (wasEmpty && !queue.isEmpty) {
+            restoredPosition = 0 // as in play: the queue starts at 0:00
+            withPlayer(loadFirst = false) { p -> // a queue on nothing plays it
+                apply(p, changes)
+                p.prepare()
+                p.play()
+            }
+        } else {
+            val p = player?.takeIf { it.mediaItemCount > 0 }
+            if (p != null) {
+                apply(p, changes)
+            } else changes.filterIsInstance<Change.Seek>().lastOrNull()?.let { s ->
+                // "reproducir ahora" on a restored model: load the (already edited) list, then jump
+                withPlayer { it.seekTo(s.index, s.positionMs); it.playWhenReady = s.play }
+            }
+        }
+        publish()
+        save()
+    }
+
     fun setShuffle(on: Boolean) {
         val changes = queue.setShuffle(on)
         player?.takeIf { it.mediaItemCount > 0 }?.let { apply(it, changes) }
