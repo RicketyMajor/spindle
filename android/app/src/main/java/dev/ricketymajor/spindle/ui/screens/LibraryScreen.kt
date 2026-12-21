@@ -270,7 +270,8 @@ fun LibraryScreen(
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
         menu = null
-        if (query.isEmpty() && stack.last() is Screen.RandomAlbum) { // S8: Back = `[devolver]`
+        val top = stack.last()
+        if (query.isEmpty() && top is Screen.RandomAlbum && now?.track?.folder != top.folder) { // S8: Back = `[devolver]`, unless it was put on
             giveBack()
             return@BackHandler
         }
