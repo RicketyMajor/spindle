@@ -139,6 +139,13 @@ class Queue(private val random: Random = Random.Default) {
         repeat = r
     }
 
+    /**
+     * Which way a `[sig]`/`[ant]` move to [to] went (a SEEK transition doesn't say). With two entries and repeat `todo`
+     * both land on the other one: assume `[ant]`, so S2 never deletes a queued track by accident.
+     */
+    fun movedForward(to: Int, auto: Boolean): Boolean = auto ||
+        !(list.size == 2 && repeat == Repeat.ALL) && (to == index + 1 || repeat == Repeat.ALL && to == 0 && index == list.lastIndex)
+
     /** ExoPlayer moved to [to] (a natural end, `[sig]`, `[ant]`, an outside control). Returns fixes for its list. */
     fun advanced(to: Int, forward: Boolean): List<Change> {
         val from = index

@@ -100,6 +100,26 @@ class QueueOpsTest {
     }
 
     @Test
+    fun antInATwoEntryListKeepsTheQueuedTrack() { // S2: (1 + 1) % 2 == 0 made [ant] look like [sig]
+        val q = Queue(Random(1)).apply { play(PlayContext("del álbum", listOf("a")), 0) }
+        q.addToEnd(listOf("x"))
+        q.advanced(1, q.movedForward(1, auto = true))
+        val forward = q.movedForward(0, auto = false) // [ant] from x
+        assertEquals(false, forward)
+        assertEquals(emptyList<Change>(), q.advanced(0, forward))
+        assertEquals(listOf("x"), q.pending.map { it.path })
+    }
+
+    @Test
+    fun movedForwardKnowsTheWrapOnlyWithRepeatAll() {
+        val q = q(4) // a b c d [e]
+        assertEquals(false, q.movedForward(0, auto = false)) // repeat no: can't wrap
+        q.cycleRepeat() // todo
+        assertEquals(true, q.movedForward(0, auto = false)) // [sig] wraps
+        assertEquals(false, q.movedForward(3, auto = false)) // [ant]
+    }
+
+    @Test
     fun aQueueOnNothingLoadsIt() {
         val q = Queue()
         assertEquals(listOf(Change.Load(listOf("x", "y"), 0, 0)), q.addToEnd(listOf("x", "y")))

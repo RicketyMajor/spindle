@@ -291,8 +291,7 @@ class Playback(
             val p = player ?: return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                 val to = p.currentMediaItemIndex
-                val forward = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || to == (queue.index + 1) % p.mediaItemCount
-                apply(p, queue.advanced(to, forward))
+                apply(p, queue.advanced(to, queue.movedForward(to, auto = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)))
             } // REPEAT: same track again; PLAYLIST_CHANGED: our own Load/Remove, the model already knows
             // Every reason starts a count (REPEAT is a new loop). No check here: queue.current is already the new track,
             // and the threshold callback (<= 50 %) always fires before a natural end.
