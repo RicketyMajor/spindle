@@ -21,5 +21,6 @@ fun Screen.playContext(c: Catalog, query: String): PlayContext? = when (this) {
     Screen.Root -> if (query.isBlank()) null else {
         PlayContext("de la búsqueda", c.songs.filterWords(query, c::key, { it.title }, { it.artist }).map { it.path }) // S5
     }
+    is Screen.RandomAlbum -> Screen.AlbumView(folder).playContext(c, query) // E4: the same album context
     else -> null
 }?.takeIf { it.paths.isNotEmpty() }

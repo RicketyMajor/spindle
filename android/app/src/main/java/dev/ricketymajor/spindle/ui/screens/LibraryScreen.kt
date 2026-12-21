@@ -45,6 +45,7 @@ import dev.ricketymajor.spindle.library.trackLabel
 import dev.ricketymajor.spindle.playback.NowPlaying
 import dev.ricketymajor.spindle.playback.PlayContext
 import dev.ricketymajor.spindle.playback.Playback
+import dev.ricketymajor.spindle.playback.Shelf
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.NowLine
 import dev.ricketymajor.spindle.ui.tui.Tui
@@ -69,6 +70,7 @@ sealed interface Screen {
     data class Info(val path: String) : Screen
     data object Sonando : Screen
     data object Cola : Screen
+    data class RandomAlbum(val folder: String) : Screen
 }
 
 /** One row: a root menu item (20 sp), a list row (16 sp), a grey label (14 sp) or a row of `[buttons]` (16 sp). */
@@ -95,6 +97,9 @@ class Actions(
     val playNext: (List<String>) -> Unit = {},
     val addToEnd: (List<String>) -> Unit = {},
     val queued: Int = 0, // pending queue entries: the root shows `cola (n)`
+    val drawEnabled: Boolean = true, // E4: no draws after `[devolver]` until something is chosen by hand
+    val draw: () -> Unit = {},
+    val giveBack: () -> Unit = {},
 )
 
 /** The breadcrumb segment of each screen, lowercase (decision 5). */
@@ -108,6 +113,7 @@ fun Screen.segment(c: Catalog): String = when (this) {
     is Screen.GenreArtists -> genre
     is Screen.GenreAlbums -> artist
     is Screen.AlbumView -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
+    is Screen.RandomAlbum -> c.album(folder)?.let { a -> a.title + (a.year?.let { " ($it)" } ?: "") }.orEmpty()
     is Screen.Info -> c.track(path)?.title.orEmpty()
     Screen.Sonando -> "sonando"
     Screen.Cola -> "cola"
@@ -143,7 +149,11 @@ fun lines(
             Line("álbumes", Line.Kind.Menu) { go(Screen.Albums, "") },
             Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
             Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
-        ) + listOfNotNull(Line("cola (${actions.queued})", Line.Kind.Menu) { go(Screen.Cola, "") }.takeIf { actions.queued > 0 })
+        ) + listOfNotNull(
+            Line("cola (${actions.queued})", Line.Kind.Menu) { go(Screen.Cola, "") }.takeIf { actions.queued > 0 },
+            if (actions.drawEnabled) Line("sacar un disco al azar", Line.Kind.Menu, open = actions.draw)
+            else Line("› sacar un disco al azar", Line.Kind.Label),
+        )
         else search(c, query).let { found ->
             if (found.isEmpty) listOf(Line("sin resultados", Line.Kind.Label)) else buildList {
                 // Decision 9: artistas → álbumes → canciones, 3 each, `› ver todos (n)` keeps the query as the list's filter.
@@ -198,6 +208,15 @@ fun lines(
                 }
             }
         }.orEmpty()
+        is Screen.RandomAlbum -> c.album(screen.folder)?.let { a ->
+            listOf(
+                Line(albumHeader(a), Line.Kind.Label),
+                Line("", Line.Kind.Buttons, buttons = listOf(
+                    "poner" to { ctx?.let { actions.play(it, 0, false) } },
+                    "devolver" to actions.giveBack,
+                )),
+            ) + a.tracks.flatMap { t -> trackRows(t, "${(t.trackNo?.toString() ?: "").padStart(2)}  ${t.title.lowercase()}", trailing = duration(t.durationMs)) }
+        }.orEmpty()
         is Screen.Info -> c.track(screen.path)?.let { t ->
             info(t, c.album(t.folder), root).map { (k, v) -> Line(k.padEnd(11) + " " + v) }
         }.orEmpty()
@@ -228,14 +247,33 @@ fun LibraryScreen(
         order = order.next()
         prefs.edit().putInt("orden_albumes", order.ordinal).apply()
     }
+    val shelf = remember { Shelf(Random.Default, returned = prefs.getBoolean("disco_devuelto", false)) }
+    var drawEnabled by remember { mutableStateOf(!shelf.returned) }
+    fun shelfChanged() {
+        drawEnabled = !shelf.returned
+        prefs.edit().putBoolean("disco_devuelto", shelf.returned).apply()
+    }
+    val giveBack = {
+        shelf.giveBack()
+        shelfChanged()
+        if (stack.last() is Screen.RandomAlbum) stack.removeAt(stack.lastIndex)
+    }
     val actions = Actions(
-        now = now?.path, play = playback::play, menu = menu,
+        now = now?.path, menu = menu,
+        play = { x, from, sh -> shelf.chosenByHand(); shelfChanged(); playback.play(x, from, sh) },
+        drawEnabled = drawEnabled,
+        draw = { catalog?.let { c -> shelf.draw(c.albums)?.let { go(Screen.RandomAlbum(it.folder), "") } } },
+        giveBack = giveBack,
         hold = { p -> menu = if (menu == p) null else p }, closeMenu = { menu = null },
         playNext = playback::playNext, addToEnd = playback::addToEnd, queued = now?.queued?.size ?: 0,
     )
     // Decision 8: Back clears the filter first, then goes up; at the root it leaves the app.
     BackHandler(enabled = query.isNotEmpty() || stack.size > 1) {
         menu = null
+        if (query.isEmpty() && stack.last() is Screen.RandomAlbum) { // S8: Back = `[devolver]`
+            giveBack()
+            return@BackHandler
+        }
         if (query.isNotEmpty()) query = "" else stack.removeAt(stack.lastIndex) // not removeLast(): Java 21 API, missing on SDK 34
     }
     LaunchedEffect(openNow) {
@@ -272,7 +310,7 @@ fun LibraryScreen(
                     else BasicText("la cola está vacía", style = Tui.Small)
                     return@Column
                 }
-                val rows = remember(screen, catalog, query, order, now?.path, menu, now?.queued?.size) {
+                val rows = remember(screen, catalog, query, order, now?.path, menu, now?.queued?.size, drawEnabled) {
                     if (screen == Screen.Root && query.startsWith(":")) {
                         // Decision 10: typed commands, like Bare's `:`.
                         listOf(":reindexar").filter { it.startsWith(query.trim()) }.map { cmd ->
