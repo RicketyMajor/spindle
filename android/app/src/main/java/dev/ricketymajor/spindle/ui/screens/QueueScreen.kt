@@ -71,7 +71,8 @@ fun QueueScreen(now: NowPlaying, catalog: Catalog, playback: Playback) {
                     "${t?.title ?: File(path).nameWithoutExtension} · ${t?.artist.orEmpty()}".lowercase(),
                     Modifier.height(Tui.MinTouch),
                     trailing = t?.let { duration(it.durationMs) },
-                    onClick = { open = if (open == i) null else i },
+                    // The row sees the release before the Box's drag detector: a long press held still isn't a tap.
+                    onClick = { if (dragging == null) open = if (open == i) null else i },
                 )
             }
             if (open == i) Row {
