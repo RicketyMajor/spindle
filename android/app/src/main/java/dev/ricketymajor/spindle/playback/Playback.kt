@@ -124,7 +124,8 @@ class Playback(
         val wasEmpty = queue.isEmpty
         val changes = change()
         if (wasEmpty && !queue.isEmpty) {
-            restoredPosition = 0 // as in play: the queue starts at 0:00
+            error = null // as in play: the queue starts clean, at 0:00
+            restoredPosition = 0
             withPlayer(loadFirst = false) { p -> // a queue on nothing plays it
                 apply(p, changes)
                 p.prepare()
