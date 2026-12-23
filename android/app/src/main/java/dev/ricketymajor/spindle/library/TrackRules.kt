@@ -25,7 +25,7 @@ fun guessFromPath(relativePath: String): PathGuess {
 }
 
 /** First 4-digit run: `2019`, `2019-05-01`, `2019/05`. */
-fun yearOf(date: String?): Int? = date?.let { YEAR.find(it)?.value?.toInt() }
+fun yearOf(date: String?): Int? = date?.let { YEAR.find(it)?.value?.toInt() }?.takeIf { it > 0 } // 0000 = unknown (beets)
 
 /** `3/10` → 3. */
 fun numberOf(text: String?): Int? = text?.substringBefore('/')?.trim()?.toIntOrNull()

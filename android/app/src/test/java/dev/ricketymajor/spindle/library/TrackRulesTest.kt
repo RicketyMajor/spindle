@@ -21,6 +21,7 @@ class TrackRulesTest {
         assertEquals(2019, yearOf("2019"))
         assertNull(yearOf("s/f"))
         assertNull(yearOf(null))
+        assertNull(yearOf("0000")) // beets writes ORIGINALDATE=0000 for "unknown"
     }
 
     @Test
