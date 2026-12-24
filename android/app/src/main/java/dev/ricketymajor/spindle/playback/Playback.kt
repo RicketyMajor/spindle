@@ -110,7 +110,13 @@ class Playback(
 
     fun previous() = withPlayer { it.seekToPrevious() } // ExoPlayer's rule: after 3 s, back to the start of the track
 
-    fun seek(positionMs: Long) = withPlayer { it.seekTo(positionMs) }
+    fun seek(positionMs: Long) {
+        if (player != null) return withPlayer { it.seekTo(positionMs) }
+        if (queue.isEmpty) return
+        restoredPosition = positionMs // S9: the bar on a paused restored model doesn't start the service; play loads from here
+        publish()
+        save()
+    }
 
     fun playNext(paths: List<String>) = edit { queue.playNext(paths) }
     fun addToEnd(paths: List<String>) = edit { queue.addToEnd(paths) }
