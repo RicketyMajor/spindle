@@ -332,14 +332,8 @@ class Playback(
             val p = player ?: return
             Log.w(TAG, "player error ${e.errorCodeName}") // never titles or paths
             error = "no se pudo reproducir: " + queue.current?.let { title(it.path) }.orEmpty()
-            val play = p.playWhenReady
-            apply(p, queue.dropCurrent())
-            if (queue.isEmpty) {
-                stopAll()
-            } else {
-                p.prepare()
-                p.playWhenReady = play
-            }
+            apply(p, queue.dropCurrent(p.playWhenReady)) // its Seek puts ExoPlayer where the model says, play or pause
+            if (queue.isEmpty) stopAll() else p.prepare()
             publish()
             save()
         }
@@ -373,15 +367,22 @@ class Playback(
         if (changes.isNotEmpty()) verify(p)
     }
 
-    /** The model rules (ADR-008). If ExoPlayer's list ever differs, it gets the model's list again at the same spot. */
+    /**
+     * The model rules (ADR-008). If ExoPlayer's list ever differs, it gets the model's list again at the same spot; if
+     * only its position differs, it goes to the model's track (the count and sonando follow the model).
+     */
     private fun verify(p: Player) {
         val ids = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }
-        if (ids == queue.paths) return
-        Log.w(TAG, "list out of sync (${ids.size} vs ${queue.paths.size}); reloading")
-        val position = p.currentPosition
-        val play = p.playWhenReady
-        p.setMediaItems(queue.paths.map(::mediaItem), queue.index, position)
-        p.playWhenReady = play
+        if (ids != queue.paths) {
+            Log.w(TAG, "list out of sync (${ids.size} vs ${queue.paths.size}); reloading")
+            val position = p.currentPosition
+            val play = p.playWhenReady
+            p.setMediaItems(queue.paths.map(::mediaItem), queue.index, position)
+            p.playWhenReady = play
+        } else if (!queue.isEmpty && p.currentMediaItemIndex != queue.index) {
+            Log.w(TAG, "track out of sync (${p.currentMediaItemIndex} vs ${queue.index}); seeking")
+            p.seekTo(queue.index, 0)
+        }
     }
 
     /** The model is empty: no service and no session for Bare to see (design § El servicio). */

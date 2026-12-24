@@ -120,16 +120,44 @@ class QueueTest {
     }
 
     @Test
-    fun anUnplayableTrackLeavesTheList() {
+    fun anUnplayableTrackLeavesTheListAndTheNextOnePlays() {
         val q = Queue()
-        q.play(album, 4)
-        assertEquals(listOf(Change.Remove(4, 5)), q.dropCurrent())
-        assertEquals(listOf("a", "b", "c", "d"), q.paths)
-        assertEquals(3, q.index)
+        q.play(album, 2)
+        assertEquals(listOf(Change.Remove(2, 3), Change.Seek(2, 0, play = true)), q.dropCurrent(playing = true))
+        assertEquals(listOf("a", "b", "d", "e"), q.paths)
+        assertEquals("d", q.current?.path)
         val one = Queue()
         one.play(PlayContext("del álbum", listOf("a")), 0)
-        one.dropCurrent()
+        one.dropCurrent(playing = true)
         assertTrue(one.isEmpty)
+    }
+
+    @Test
+    fun anUnplayableLastTrackStopsLikeTheEnd() { // repeat no: decision 10, not back to the first track
+        val q = Queue()
+        q.play(album, 4)
+        assertEquals(listOf(Change.Remove(4, 5), Change.Seek(3, 0, play = false)), q.dropCurrent(playing = true))
+        assertEquals(listOf("a", "b", "c", "d"), q.paths)
+        assertEquals(3, q.index)
+    }
+
+    @Test
+    fun anUnplayableLastTrackWithRepeatAllWrapsAround() {
+        val q = Queue()
+        q.play(album, 4)
+        q.cycleRepeat() // todo
+        assertEquals(listOf(Change.Remove(4, 5), Change.Seek(0, 0, play = true)), q.dropCurrent(playing = true))
+        assertEquals(0, q.index)
+    }
+
+    @Test
+    fun anUnplayableTrackWithRepeatOneMovesToTheNextOne() { // ExoPlayer has no "next" there: the model says where
+        val q = Queue()
+        q.play(album, 1)
+        q.cycleRepeat()
+        q.cycleRepeat() // una pista
+        assertEquals(listOf(Change.Remove(1, 2), Change.Seek(1, 0, play = false)), q.dropCurrent(playing = false))
+        assertEquals("c", q.current?.path)
     }
 
     @Test

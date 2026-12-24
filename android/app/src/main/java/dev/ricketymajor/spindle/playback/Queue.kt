@@ -240,13 +240,27 @@ class Queue(private val random: Random = Random.Default) {
         return listOfNotNull(Change.Move(at, index + 1).takeIf { k > 0 }, Change.Seek(index + 1, 0, play = true))
     }
 
-    /** The current track can't be played: it leaves the list and ExoPlayer moves on (design § Errores). */
-    fun dropCurrent(): List<Change> {
+    /**
+     * The current track can't be played: it leaves the list and the next one plays (design § Errores). The model says
+     * where ExoPlayer goes: past the last track it would jump to the first one (and with repeat `una pista`, always).
+     * Repeat `todo` wraps around; otherwise the last track stops like the end ([onEnded], decision 10).
+     */
+    fun dropCurrent(playing: Boolean): List<Change> {
         if (list.isEmpty()) return emptyList()
         val at = index
         list.removeAt(at)
-        if (list.isEmpty()) clearAll() else if (index > list.lastIndex) index = list.lastIndex
-        return listOf(Change.Remove(at, at + 1))
+        if (list.isEmpty()) {
+            clearAll()
+            return listOf(Change.Remove(at, at + 1))
+        }
+        var play = playing
+        if (at > list.lastIndex) {
+            if (repeat == Repeat.ALL) index = 0 else {
+                index = list.indexOfLast { it.slot == Slot.CONTEXT }.takeIf { it >= 0 } ?: list.lastIndex
+                play = false
+            }
+        }
+        return listOf(Change.Remove(at, at + 1), Change.Seek(index, 0, play))
     }
 
     /** `después:` in sonando, in the order things will sound (design § Sonando). [withQueue] false: the queue screen's line. */
