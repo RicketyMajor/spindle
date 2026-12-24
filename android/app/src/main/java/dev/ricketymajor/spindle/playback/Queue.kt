@@ -156,12 +156,18 @@ class Queue(private val random: Random = Random.Default) {
             return listOf(Change.Remove(from, from + 1))
         }
         index = to
-        if (!forward && to == from - 1 && left?.slot == Slot.CONTEXT) {
+        val wrapped = repeat == Repeat.ALL && from == 0 && to == list.lastIndex // [ant] on the first track, repeat todo
+        if (!forward && (to == from - 1 || wrapped) && left?.slot == Slot.CONTEXT && list[to].slot == Slot.CONTEXT) {
             // [ant] from a context track: the pending queue follows the new current one (layout invariant)
             val queued = list.drop(from + 1).takeWhile { it.slot != Slot.CONTEXT }.size
-            if (queued > 0) {
+            if (queued > 0 && to < from) {
                 list.add(from + queued, list.removeAt(from))
                 return listOf(Change.Move(from, from + queued))
+            }
+            if (queued > 0) { // wrapped: the block goes to the end, after the new current one
+                list.addAll(List(queued) { list.removeAt(from + 1) })
+                index = to - queued
+                return List(queued) { Change.Move(from + 1, to) }
             }
         }
         return emptyList()

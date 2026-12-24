@@ -48,6 +48,18 @@ class QueueOpsTest {
     }
 
     @Test
+    fun antWrappingToTheLastTrackTakesTheQueueAlong() { // repeat todo: [ant] on the first track goes to the last one
+        val q = q(0)
+        q.cycleRepeat()
+        q.addToEnd(listOf("x", "y")) // a [x y] b c d e
+        val forward = q.movedForward(6, auto = false)
+        assertEquals(listOf(Change.Move(1, 6), Change.Move(1, 6)), q.advanced(6, forward))
+        assertEquals(listOf("a", "b", "c", "d", "e", "x", "y"), q.paths)
+        assertEquals(4, q.index)
+        assertEquals(listOf("x", "y"), q.pending.map { it.path })
+    }
+
+    @Test
     fun repeatAllLoopsOnlyTheContext() { // SPEC 5.5
         val q = q(4)
         q.cycleRepeat()
