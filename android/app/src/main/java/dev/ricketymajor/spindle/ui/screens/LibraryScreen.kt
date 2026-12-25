@@ -306,9 +306,20 @@ fun LibraryScreen(
                     else BasicText("nada suena", style = Tui.Small)
                     return@Column
                 }
+                val fixedLine: @Composable () -> Unit = { // decision 2: every screen but sonando
+                    if (now != null) {
+                        val title = now.track?.title ?: File(now.path).nameWithoutExtension
+                        NowLine(nowText(title, now.track?.artist.orEmpty(), now.playing), duration(livePosition(now)), now.playing) {
+                            go(Screen.Sonando, "")
+                        }
+                    }
+                }
                 if (screen == Screen.Cola) {
-                    if (now != null && now.queued.isNotEmpty()) QueueScreen(now, catalog, playback)
-                    else BasicText("la cola está vacía", style = Tui.Small)
+                    Column(Modifier.weight(1f)) {
+                        if (now != null && now.queued.isNotEmpty()) QueueScreen(now, catalog, playback)
+                        else BasicText("la cola está vacía", style = Tui.Small)
+                    }
+                    fixedLine()
                     return@Column
                 }
                 val rows = remember(screen, catalog, query, order, now?.path, menu, now?.queued?.size, drawEnabled) {
@@ -322,12 +333,7 @@ fun LibraryScreen(
                     }
                 }
                 LazyColumn(Modifier.weight(1f)) { items(rows) { LineView(it) } }
-                if (now != null) {
-                    val title = now.track?.title ?: File(now.path).nameWithoutExtension
-                    NowLine(nowText(title, now.track?.artist.orEmpty(), now.playing), duration(livePosition(now)), now.playing) {
-                        go(Screen.Sonando, "")
-                    }
-                }
+                fixedLine()
                 TuiInput(
                     value = query,
                     onValueChange = { query = it },
