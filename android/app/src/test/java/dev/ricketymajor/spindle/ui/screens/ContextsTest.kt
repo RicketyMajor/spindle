@@ -26,6 +26,10 @@ class ContextsTest {
     }
 
     @Test
+    fun theRandomAlbumIgnoresTheFilterLikeItsRows() = // its rows show every track: a tap must play the one it shows
+        assertEquals(listOf(s1, s2), Screen.RandomAlbum("/l/e/2019 - Señales").playContext(c, "est")?.paths)
+
+    @Test
     fun anArtistPlaysItsAlbumsByYear() =
         assertEquals(PlayContext("de ensayo", listOf(s1, s2, r1)), Screen.ArtistAlbums("Ensayo").playContext(c, ""))
 
