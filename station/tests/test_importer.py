@@ -11,7 +11,7 @@ def test_config_yaml(tmp_path):
     text = beets_config(cfg, ["musicbrainz", "lastgenre"])
     assert f"directory: {(tmp_path / 'Biblioteca').as_posix()}" in text
     assert f"library: {(tmp_path / '.station' / 'library.db').as_posix()}" in text
-    assert "quiet_fallback: asis" in text and "move: yes" in text
+    assert "quiet_fallback: asis" in text and "move: yes" in text and "duplicate_action: merge" in text
     assert '"album::^Sencillos$": $albumartist/Sencillos/$title' in text
     assert "default: $albumartist/%if{$original_year,$original_year,$year} - $album%aunique{}/%if{$track,$track }$title" in text
     assert "plugins: [musicbrainz, lastgenre]" in text
@@ -42,6 +42,19 @@ def test_lone_album_song_has_no_number(tmp_path, audio):
     write_tags(audio("x.opus", batch / "albumes"), Track("Wave", "Antônio Carlos Jobim", "Antônio Carlos Jobim", "Wave", None, 1967, "w", None))
     assert import_batch(cfg, batch, plugins=[]) == []
     assert (cfg.biblioteca / "Antônio Carlos Jobim" / "1967 - Wave" / "Wave.opus").exists()
+
+
+
+def test_another_song_of_an_album_joins_it(tmp_path, audio):
+    # quiet mode skips a duplicate album: a second lone song of "Wave" stayed in staging
+    cfg, _ = load(tmp_path / "station.toml")
+    for n, title in ((1, "Wave"), (2, "Triste")):
+        batch = cfg.staging / f"lote{n}"
+        write_tags(audio(f"{n}.opus", batch / "albumes"), Track(title, "Antônio Carlos Jobim", "Antônio Carlos Jobim", "Wave", None, 1967, f"w{n}", None))
+        assert import_batch(cfg, batch, plugins=[]) == []
+        assert leftovers(batch) == []
+    folder = cfg.biblioteca / "Antônio Carlos Jobim" / "1967 - Wave"
+    assert sorted(p.name for p in folder.iterdir()) == ["Triste.opus", "Wave.opus"]
 
 
 def test_review_reasons(tmp_path, audio):

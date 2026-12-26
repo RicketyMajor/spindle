@@ -26,6 +26,7 @@ import:
   quiet: yes
   quiet_fallback: asis
   group_albums: yes
+  duplicate_action: merge
   resume: no
   incremental: no
   log: {(cfg.state / "import.log").as_posix()}
