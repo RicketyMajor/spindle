@@ -27,6 +27,7 @@ def options(batch: Path, archive: Path) -> dict:
         "outtmpl": str(batch / "%(title)s [%(id)s].%(ext)s"),
         "download_archive": str(archive),
         "writethumbnail": True,
+        "allow_playlist_files": False,  # --no-write-playlist-metafiles: an album's own thumbnail would stay in staging
         "ignoreerrors": True,  # one failing video doesn't stop the batch
         "windowsfilenames": True,
         "postprocessors": [

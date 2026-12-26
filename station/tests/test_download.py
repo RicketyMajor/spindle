@@ -45,3 +45,8 @@ def test_collect_keeps_a_copy():
     download._Collect(sink).run(info)
     info.clear()
     assert sink == [{"id": "abc", "title": "Wave", "filepath": "x.opus"}]
+
+
+def test_options_skip_the_playlist_thumbnail(tmp_path):
+    # an album link would leave "Album - … [OLAK5uy_…].jpg" in staging and the batch folder never empties
+    assert options(tmp_path / "lote", tmp_path / "a.txt")["allow_playlist_files"] is False
