@@ -72,7 +72,7 @@ Write-Host @"
 Ajustes manuales (una sola vez, ver docs/DISPOSITIVO.md):
   1. Opciones de desarrollador > Instalar vía USB: activado (pide cuenta Mi)
   2. Opciones de desarrollador > Depuración USB (ajustes de seguridad): activado
-  3. Inicio automático: lo concede este script, pero HyperOS lo apaga al reiniciar (abre Spindle una vez)
+  3. Inicio automático: lo concede este script. HyperOS lo vuelve a ignore al reiniciar, y retomar igual funciona
   4. Ajustes > Apps > Spindle > Ahorro de batería: Sin restricciones
   5. Recientes: mantener presionada la tarjeta de Spindle > candado
 "@
