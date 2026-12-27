@@ -16,6 +16,7 @@ def test_config_yaml(tmp_path):
     assert "default: $albumartist/%if{$original_year,$original_year,$year} - $album%aunique{}/%if{$track,$track }$title" in text
     assert "plugins: [musicbrainz, lastgenre]" in text
     assert "lastgenre: {count: 2, whitelist: yes, canonical: no, source: album}" in text
+    assert "fetchart: {maxwidth: 1200}" in text  # a MusicBrainz match fetched a 3659 px, 6.7 MB cover into every track
 
 
 def test_import_lays_out_albums_and_singles(tmp_path, audio):

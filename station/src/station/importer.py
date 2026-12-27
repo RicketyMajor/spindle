@@ -37,6 +37,7 @@ paths:
   default: $albumartist/{YEAR} - $album%aunique{{}}/{NUMBERED}
 plugins: [{", ".join(plugins)}]
 lastgenre: {{count: 2, whitelist: yes, canonical: no, source: album}}
+fetchart: {{maxwidth: 1200}}
 """
 
 
