@@ -66,7 +66,11 @@ def cmd_importar(cfg, args) -> int:
         if not folders:
             print("no hay nada en staging")
             return 0
-    return run_import(cfg, folders, {})
+    code = run_import(cfg, folders, {})
+    for f in folders:
+        if f.resolve().is_relative_to(cfg.staging.resolve()):  # never a user's own folder (a CD, Bandcamp)
+            prune(f)
+    return code
 
 
 def batch_folder(cfg) -> Path:

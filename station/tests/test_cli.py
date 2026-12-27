@@ -30,6 +30,16 @@ def test_importar_a_folder(tmp_path, audio, capsys, monkeypatch):
     assert (tmp_path / "Biblioteca" / "Coro" / "2020 - Disco" / "01 Uno.opus").exists()
 
 
+
+def test_importar_staging_removes_the_emptied_batch(tmp_path, audio, capsys, monkeypatch):
+    # a retried batch left staging/<lote>/albumes/ behind, empty
+    monkeypatch.setattr(cli, "PLUGINS_IN_USE", [])
+    batch = tmp_path / "staging" / "lote"
+    write_tags(audio("1.opus", batch / "albumes"), Track("Uno", "Coro", "Coro", "Disco", None, 2020, "c1", None))
+    assert cli.main(["--config", str(tmp_path / "station.toml"), "importar"]) == 0
+    assert not batch.exists()
+
+
 def test_importar_without_staging_says_so(tmp_path, capsys):
     assert cli.main(["--config", str(tmp_path / "station.toml"), "importar"]) == 0
     assert "no hay nada en staging" in capsys.readouterr().out
