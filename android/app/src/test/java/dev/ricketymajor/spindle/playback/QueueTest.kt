@@ -169,4 +169,16 @@ class QueueTest {
         r.restore(q.state())
         assertEquals(q.state(), r.state())
     }
+
+    @Test
+    fun theCheckReadsWhatTheChangesWroteAndWhatSoundsNowAndNext() { // finding D: never ExoPlayer's whole list
+        val q = Queue(Random(1))
+        assertEquals(listOf(2, 3), q.touched(q.play(album, 2))) // a,b,[c],d,e: the load came from the model in one call
+        assertEquals(listOf(3, 4, 2), q.touched(q.addToEnd(listOf("x", "y")))) // a,b,[c],x,y,d,e
+        assertEquals(listOf(3, 4, 2), q.touched(q.move(1, 0))) // a,b,[c],y,x,d,e: the moved span
+        assertEquals(listOf(3, 2), q.touched(q.remove(0))) // a,b,[c],x,d,e
+        val last = Queue(Random(1))
+        last.play(album, 4)
+        assertEquals(listOf(4), last.touched(emptyList())) // past the end: nothing to read
+    }
 }

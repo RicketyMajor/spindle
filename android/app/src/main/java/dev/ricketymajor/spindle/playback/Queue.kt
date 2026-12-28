@@ -269,6 +269,23 @@ class Queue(private val random: Random = Random.Default) {
         return listOf(Change.Remove(at, at + 1), Change.Seek(index, 0, play))
     }
 
+    /**
+     * The positions [Playback]'s check compares with ExoPlayer after [changes] (finding D): what they wrote, plus what
+     * sounds now and next; never the whole list (5,000 tracks). ponytail: later changes in one batch may shift earlier
+     * spans; each position is still compared in the final state of both lists, and the size check catches the rest.
+     */
+    fun touched(changes: List<Change>): List<Int> = buildSet {
+        for (c in changes) when (c) {
+            is Change.Insert -> addAll(c.at until c.at + c.paths.size)
+            is Change.Replace -> addAll(c.from until c.from + c.paths.size)
+            is Change.Move -> addAll(minOf(c.from, c.to)..maxOf(c.from, c.to))
+            is Change.Remove -> add(c.from)
+            is Change.Load, is Change.Seek -> Unit // a load is the model's own list, set in one call
+        }
+        add(index)
+        add(index + 1)
+    }.filter { it in list.indices }
+
     /** `después:` in sonando, in the order things will sound (design § Sonando). [withQueue] false: the queue screen's line. */
     fun despues(withQueue: Boolean = true): String {
         if (list.isEmpty()) return "después: nada"

@@ -370,17 +370,19 @@ class Playback(
                 p.seekTo(c.index, c.positionMs)
             }
         }
-        if (changes.isNotEmpty()) verify(p)
+        if (changes.isNotEmpty()) verify(p, changes)
     }
 
     /**
      * The model rules (ADR-008). If ExoPlayer's list ever differs, it gets the model's list again at the same spot; if
-     * only its position differs, it goes to the model's track (the count and sonando follow the model).
+     * only its position differs, it goes to the model's track (the count and sonando follow the model). Finding D: it
+     * reads the size and only the positions [changes] touched, plus now and next (`Queue.touched`).
      */
-    private fun verify(p: Player) {
-        val ids = List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }
-        if (ids != queue.paths) {
-            Log.w(TAG, "list out of sync (${ids.size} vs ${queue.paths.size}); reloading")
+    private fun verify(p: Player, changes: List<Change>) {
+        val items = queue.items
+        val inSync = p.mediaItemCount == items.size && queue.touched(changes).all { p.getMediaItemAt(it).mediaId == items[it].path }
+        if (!inSync) {
+            Log.w(TAG, "list out of sync (${p.mediaItemCount} vs ${items.size}); reloading")
             val position = p.currentPosition
             val play = p.playWhenReady
             p.setMediaItems(queue.paths.map(::mediaItem), queue.index, position)
