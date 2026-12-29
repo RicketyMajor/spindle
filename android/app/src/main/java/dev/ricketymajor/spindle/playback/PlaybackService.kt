@@ -8,6 +8,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -42,6 +43,18 @@ class PlaybackService : MediaLibraryService() {
         val callback = object : MediaLibrarySession.Callback {
             override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean) =
                 playback.resumption(isForPlayback)
+
+            /**
+             * Finding D: the platform session (Bare's `▶` line, System UI, Bluetooth) takes its commands from the
+             * notification controller. Without the timeline it publishes no queue: Media3 rebuilt and sent all of
+             * ExoPlayer's list (5,000 tracks in "canciones") on every timeline change, on the main thread. Title,
+             * artist, play/pause and next/previous don't need it.
+             */
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                if (!session.isMediaNotificationController(controller)) return super.onConnect(session, controller)
+                val noQueue = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailablePlayerCommands(noQueue).build()
+            }
         }
         session = MediaLibrarySession.Builder(this, player, callback).setSessionActivity(open).setBitmapLoader(NoArtwork).build()
         playback.attach(player, ::pauseAllPlayersAndStopSelf)
