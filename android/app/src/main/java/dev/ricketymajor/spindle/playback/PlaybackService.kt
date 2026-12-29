@@ -11,7 +11,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
@@ -34,6 +36,8 @@ class PlaybackService : MediaLibraryService() {
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(music, true) // ExoPlayer handles focus: calls pause, notifications duck
             .setHandleAudioBecomingNoisy(true)
+            // Finding D: local files only, so no content-type guess per URI (5,000 regex checks on setMediaItems)
+            .setMediaSourceFactory(ProgressiveMediaSource.Factory(DefaultDataSource.Factory(this)))
             .build()
         val open = PendingIntent.getActivity(
             this, 0,
