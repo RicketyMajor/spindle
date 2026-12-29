@@ -45,13 +45,13 @@ class PlaybackService : MediaLibraryService() {
                 playback.resumption(isForPlayback)
 
             /**
-             * Finding D: the platform session (Bare's `▶` line, System UI, Bluetooth) takes its commands from the
-             * notification controller. Without the timeline it publishes no queue: Media3 rebuilt and sent all of
-             * ExoPlayer's list (5,000 tracks in "canciones") on every timeline change, on the main thread. Title,
-             * artist, play/pause and next/previous don't need it.
+             * Finding D: no controller gets the timeline. Media3 rebuilt ExoPlayer's whole list (5,000 tracks in
+             * "canciones") on every timeline change, on the main thread: as the platform session's queue (Bare's `▶`
+             * line, System UI, Bluetooth take their commands from the notification controller) and as unique uids for
+             * Spindle's own controller, which only binds the service. Title, artist, play/pause and next/previous
+             * don't need it.
              */
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                if (!session.isMediaNotificationController(controller)) return super.onConnect(session, controller)
                 val noQueue = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().remove(Player.COMMAND_GET_TIMELINE).build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailablePlayerCommands(noQueue).build()
             }
