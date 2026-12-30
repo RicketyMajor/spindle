@@ -17,12 +17,14 @@ refs/        Repos de referencia clonados (git-ignored; no se compilan)
 ```sh
 # Android (desde android/; JAVA_HOME = JBR de Android Studio)
 export JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"   # PowerShell: $env:JAVA_HOME = "..."
-./gradlew assembleDebug                 # APK en app/build/outputs/apk/debug/
+./gradlew assembleRelease               # build diario (ADR-010): app/build/outputs/apk/release/
+./gradlew assembleDebug                 # APK depurable en app/build/outputs/apk/debug/
 ./gradlew testDebugUnitTest             # pruebas JVM
 
 # Teléfono (desde la raíz, PowerShell)
-.\scripts\setup-device.ps1              # instala el APK y concede el acceso a archivos
-.\scripts\setup-device.ps1 -PushTestLib # además copia testlib\Biblioteca a /sdcard/Music/Spindle/
+.\scripts\setup-device.ps1              # instala la release + AOT y concede el acceso a archivos
+.\scripts\setup-device.ps1 -DebugBuild  # instala la debug en su lugar
+.\scripts\setup-device.ps1 -PushTestLib # además copia testlib\Biblioteca a Biblioteca/Prueba Spindle/
 
 # Biblioteca de prueba (requiere ffmpeg)
 python scripts/make_testlib.py          # genera testlib/Biblioteca (git-ignored)
