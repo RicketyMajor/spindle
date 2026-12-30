@@ -19,6 +19,13 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    buildTypes {
+        release {
+            // ADR-010: the daily build. Not debuggable, so ART compiles it; no R8 (TagLib's JNI); local debug key.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     buildFeatures {
         compose = true
     }

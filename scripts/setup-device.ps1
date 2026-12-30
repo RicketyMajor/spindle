@@ -1,13 +1,14 @@
 ﻿<#
 .SYNOPSIS
-  Prepares the phone for Spindle: installs the debug APK, grants all-files access
-  and optionally pushes the synthetic test library. Prints the manual HyperOS steps.
+  Prepares the phone for Spindle: installs the release APK (ADR-010; -DebugBuild for the debug one), grants
+  all-files access and optionally pushes the synthetic test library. Prints the manual HyperOS steps.
 
 .EXAMPLE
-  .\scripts\setup-device.ps1                # install + grant
+  .\scripts\setup-device.ps1                # install release + AOT + grant
+  .\scripts\setup-device.ps1 -DebugBuild    # install the debug APK instead
   .\scripts\setup-device.ps1 -PushTestLib   # also copy testlib\Biblioteca to the phone
 #>
-param([switch]$PushTestLib)
+param([switch]$PushTestLib, [switch]$DebugBuild)
 
 $ErrorActionPreference = 'Stop'
 $pkg = 'dev.ricketymajor.spindle'
@@ -20,8 +21,10 @@ if (-not $devices) { throw 'No hay teléfono conectado (o falta autorizar la dep
 $model = (& $adb shell getprop ro.product.marketname).Trim()
 Write-Host "Teléfono: $model ($((& $adb shell getprop ro.product.model).Trim()))"
 
-$apk = Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk'
-if (-not (Test-Path $apk)) { throw "Falta el APK. Compila primero: cd android; .\gradlew assembleDebug" }
+$variant = if ($DebugBuild) { 'debug' } else { 'release' } # ADR-010: release is the daily build
+$apk = Join-Path $root "android\app\build\outputs\apk\$variant\app-$variant.apk"
+$task = if ($DebugBuild) { 'assembleDebug' } else { 'assembleRelease' }
+if (-not (Test-Path $apk)) { throw "Falta el APK. Compila primero: cd android; .\gradlew $task" }
 Write-Host 'Instalando... acepta el aviso en el teléfono si aparece.'
 # PS 5.1 turns native stderr into terminating errors under 'Stop'; capture it as text instead.
 $ErrorActionPreference = 'Continue'
@@ -31,7 +34,8 @@ if ($out -match 'INSTALL_FAILED_USER_RESTRICTED') {
     throw 'HyperOS bloqueó la instalación: activa "Instalar vía USB" en Opciones de desarrollador y acepta el aviso en el teléfono.'
 }
 if ($out -notmatch 'Success') { throw "adb install falló:`n$out" }
-Write-Host 'Instalado.'
+Write-Host "Instalado ($variant)."
+if (-not $DebugBuild) { & $adb shell cmd package compile -m speed -f $pkg | Out-Null; Write-Host 'Compilado AOT.' } # ADR-010, as Bare's ADR-005
 
 & $adb shell appops set $pkg MANAGE_EXTERNAL_STORAGE allow
 Write-Host 'Acceso a todos los archivos: concedido.'

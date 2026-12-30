@@ -152,3 +152,21 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
   - El archivo crece unas pocas decenas de líneas por día de uso; varios años caben en pocos MB.
   - ponytail: escribir unos 500 KB de `sonando.json` en cada cambio de pista con un contexto de 5.000 pistas. Si se nota en la batería, guardar solo los índices.
   - F4 decide si las listas y los recortes pasan a Room o siguen en archivos, y escribe la pantalla de estadísticas sobre `escuchas.tsv`.
+
+## ADR-010 — Build diario: release sin R8, firmado con la llave debug local
+
+- **Contexto:** hasta F2, Spindle se usaba a diario en debug. La medición D de la revisión de F2 (2026-11-18, 5.000 pistas) mostró dos cosas:
+  - el código depurable corre casi todo interpretado, así que cada acción cuesta varias veces más que en una app compilada;
+  - después de los arreglos de D, `[aleatorio]` todavía costaba 200–300 ms y `[sig]` 150 ms en debug.
+
+  El viaje (6-dic) usa Spindle como reproductor diario. Bare ya resolvió lo mismo en su ADR-005.
+- **Decisión** (usuario):
+  - El build diario es **release**: no depurable, **sin R8** y firmado con la llave debug local, igual que Bare.
+  - `scripts/setup-device.ps1` instala release por defecto y después ejecuta `cmd package compile -m speed -f`. Con `-DebugBuild` instala la debug.
+- **Alternativas:**
+  - *Release con R8 y `shrinkResources`,* como Bare: el APK sería más chico, pero TagLib (JNI) y Media3 necesitarían reglas keep y una revisión con `r8-analyzer` antes del viaje. El tamaño da igual, porque la app vive en un solo teléfono.
+  - *Seguir en debug:* más lento en todo, sin ganar nada.
+- **Consecuencias:**
+  - Como las dos variantes tienen la misma firma, `install -r` funciona en ambos sentidos y los datos se conservan.
+  - Los pasos del plan que dicen "IOP" instalan release; para depurar se usa `-DebugBuild`.
+  - Si algún día se distribuye la app, reevaluar R8 y un baseline profile.
