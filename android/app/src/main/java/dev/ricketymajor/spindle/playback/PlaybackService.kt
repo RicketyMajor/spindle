@@ -33,7 +33,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val music = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, PlainMonoRenderers(this)) // mono WAVs tagged front-center play (PlainMono.kt)
             .setAudioAttributes(music, true) // ExoPlayer handles focus: calls pause, notifications duck
             .setHandleAudioBecomingNoisy(true)
             // Finding D: local files only, so no content-type guess per URI (5,000 regex checks on setMediaItems)
