@@ -9,6 +9,6 @@ Especificación completa: [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Estado
 
-F0 (esqueleto) y F1 (biblioteca: indexación con TagLib, navegación por artistas, álbumes, canciones y géneros, filtro al escribir, vista de álbum con indicador técnico) están listas. F3 (Station: bajar e importar con beets, Syncthing) también está lista: el primer lote de 67 pistas ya suena en el teléfono. Próximo: cerrar F2, la reproducción.
+F0 (esqueleto) y F1 (biblioteca: indexación con TagLib, navegación por artistas, álbumes, canciones y géneros, filtro al escribir, vista de álbum con indicador técnico) están listas. F2 (reproducción: servicio en segundo plano, cola manual, aleatorio y repetir, disco al azar, sin cortes, conteo de escuchas, línea en Bare) y F3 (Station: bajar e importar con beets, Syncthing) también están listas: el primer lote de 67 pistas ya suena en el teléfono. Después del viaje: F4, datos del usuario.
 
 Licencia: [GPL-3.0](LICENSE).
