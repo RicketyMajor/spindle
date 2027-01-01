@@ -111,7 +111,7 @@ Datos/
   pedidos.txt              ← pedidos desde el teléfono (una línea por pedido)
   pedidos-hechos.txt       ← Station anota el resultado de cada pedido
   listas/
-    para estudiar.m3u8     ← rutas relativas a ../Biblioteca/
+    para estudiar.m3u8     ← rutas relativas al archivo: ../../Biblioteca/… (ADR-011)
   escuchas.tsv             ← una línea por escucha contada (fecha + clave); solo crece
   recortes.json            ← inicio/fin no destructivos por pista
   archivo-descargas.txt    ← registro de yt-dlp para no descargar dos veces

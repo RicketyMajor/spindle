@@ -170,3 +170,20 @@ Formato corto: contexto · decisión · alternativas · consecuencias. Las más 
   - Como las dos variantes tienen la misma firma, `install -r` funciona en ambos sentidos y los datos se conservan.
   - Los pasos del plan que dicen "IOP" instalan release; para depurar se usa `-DebugBuild`.
   - Si algún día se distribuye la app, reevaluar R8 y un baseline profile.
+
+## ADR-011 — Listas M3U8 de solo lectura antes del viaje, leídas desde disco
+
+- **Contexto:** las listas eran parte de F4, que queda para después del viaje. El usuario quiere oír durante el viaje unas listas armadas en el PC con las radios de GTA (sesión 19 de Bare, 2026-11-24). La SPEC (§4.3) decía que las rutas eran "relativas a `../Biblioteca/`", pero desde `Datos/listas/` esa ruta no llega a la biblioteca.
+- **Decisión** (usuario):
+  - Se adelanta solo la lectura. Spindle lee `Datos/listas/*.m3u8` desde disco cada vez que se abre `listas` o una lista, sin Room y sin vigilar la carpeta.
+  - `listas` aparece en el menú raíz solo si hay al menos una lista.
+  - Las rutas son **relativas a la carpeta del archivo** (`../../Biblioteca/…`), como en cualquier M3U8, para que la misma lista funcione en el PC.
+  - Las pistas que no están en el índice se saltan y se cuentan en una línea gris.
+  - Detalle en `docs/diseno/listas.md`.
+- **Alternativas:**
+  - *Esperar a F4:* nada que oír como lista durante el viaje.
+  - *Indexar las listas en Room al escanear:* es lo que F4 podría necesitar para editar, pero para leer agrega una tabla y una migración sin ganar nada.
+  - *Cada lista como álbum recopilatorio:* se vería de inmediato, pero las pistas perderían su álbum real (lo descartó el usuario).
+- **Consecuencias:**
+  - SPEC §4.3 cambia: las rutas son relativas al archivo de la lista.
+  - F4 decide si edita los mismos archivos o pasa a Room, y en ese caso importa estas listas.
