@@ -55,3 +55,11 @@ def test_batch_unifies_album_artist_per_album():
     tracks = name_batch([a, b, c, single])
     assert [t.albumartist for t in tracks] == ["Stan Getz", "Stan Getz", "Stan Getz", "Astrud Gilberto"]
     assert tracks[2].artist == "Astrud Gilberto, Stan Getz"
+
+
+def test_a_title_ending_in_a_variant_of_the_channel_is_not_split():
+    # "- Consouls Jams" is the channel's name (The Consouls) with a suffix: the song was parsed as the artist
+    title = "Song of Storms (The Legend of Zelda: Ocarina of Time) Funk Version - Consouls Jams"
+    t = name_track({"id": "F5PVvPaA5D4", "title": title, "channel": "The Consouls", "upload_date": "20240101"})
+    assert (t.artist, t.title, t.album) == ("The Consouls", title, SINGLES)
+

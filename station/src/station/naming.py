@@ -33,6 +33,15 @@ def _channel(info: dict) -> str:
     return name.removesuffix(" - Topic").strip()
 
 
+def _names_channel(channel: str, title: str) -> bool:
+    """The title already says who uploaded it: the channel, or a variant of it ("The Consouls" / "- Consouls Jams")."""
+    if channel.casefold() in title.casefold():
+        return True
+    words = {w for w in re.findall(r"\w+", channel.casefold()) if w not in {"the", "official", "music"}}
+    tail = set(re.findall(r"\w+", _DASH.split(title)[-1].casefold())) if _DASH.search(title) else set()
+    return bool(words & tail)
+
+
 def name_track(info: dict, *, as_is: bool = False) -> Track:
     """One downloaded entry. `as_is` (`--tal-cual`): a video without music metadata keeps its title, by the channel."""
     channel = _channel(info)
@@ -51,7 +60,7 @@ def name_track(info: dict, *, as_is: bool = False) -> Track:
         )
     title = info.get("title") or info["id"]
     artist = channel
-    if not as_is and channel.casefold() not in title.casefold():
+    if not as_is and not _names_channel(channel, title):
         parts = _DASH.split(title, maxsplit=1)
         if len(parts) == 2 and all(p.strip() for p in parts):
             artist, title = parts[0].strip(), parts[1].strip()
