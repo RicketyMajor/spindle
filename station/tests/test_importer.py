@@ -16,6 +16,7 @@ def test_config_yaml(tmp_path):
     assert "default: $albumartist/%if{$original_year,$original_year,$year} - $album%aunique{}/%if{$track,$track }$title" in text
     assert "plugins: [musicbrainz, lastgenre]" in text
     assert "lastgenre: {count: 2, whitelist: yes, canonical: no, source: album}" in text
+    assert "zero: {fields: original_year, original_year: ['^0+$']}" in text  # an unknown original date is 0, not a tag
     assert "fetchart: {maxwidth: 1200}" in text  # a MusicBrainz match fetched a 3659 px, 6.7 MB cover into every track
 
 
@@ -89,3 +90,21 @@ def test_review_writes_db_tags_to_as_is_files(tmp_path, audio):
     lib._close()
     flag_review(cfg, since, {})
     assert "; ".join(mutagen.File(item.filepath)["genre"]) == "Bossa Nova; Jazz"
+
+
+def test_files_without_original_date_get_no_originaldate_tag(tmp_path, audio):
+    """beets keeps original_year=0 for an unknown original date and wrote it as ORIGINALDATE=0000."""
+    import mutagen
+
+    cfg, _ = load(tmp_path / "station.toml")
+    batch = cfg.staging / "lote"
+    write_tags(audio("a.opus", batch / "albumes"), Track("A", "B", "B", "C", None, 2000, "y1", None))
+    write_tags(audio("s.opus", batch / "sencillos"), Track("T", "B", "B", SINGLES, None, 2001, "y2", VIDEO_TITLE))
+    since = time.time()
+    import_batch(cfg, batch, plugins=["zero"])
+    flag_review(cfg, since, {})
+    files = [p for p in cfg.biblioteca.rglob("*.opus")]
+    assert len(files) == 2
+    for path in files:
+        tags = {k.upper(): v for k, v in mutagen.File(path).tags.items()}
+        assert "ORIGINALDATE" not in tags and "ORIGINALYEAR" not in tags, {k: v for k, v in tags.items() if "ORIG" in k}

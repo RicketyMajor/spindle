@@ -7,7 +7,7 @@ from pathlib import Path
 from station.config import Config
 from station.tags import read_yt_id
 
-PLUGINS = ["musicbrainz", "fetchart", "embedart", "lastgenre"]
+PLUGINS = ["musicbrainz", "fetchart", "embedart", "lastgenre", "zero"]
 AUDIO = {".opus", ".m4a", ".mp3", ".flac", ".ogg", ".wav", ".aac"}
 NO_MATCH = "sin coincidencia"
 YEAR = "%if{$original_year,$original_year,$year}"
@@ -38,6 +38,7 @@ paths:
 plugins: [{", ".join(plugins)}]
 lastgenre: {{count: 2, whitelist: yes, canonical: no, source: album}}
 fetchart: {{maxwidth: 1200}}
+zero: {{fields: original_year, original_year: ['^0+$']}}
 """
 
 
@@ -77,7 +78,9 @@ def flag_review(cfg: Config, since: float, reasons: dict[str, str]) -> tuple[int
         if not item.mb_trackid:
             item["station_revisar"] = reasons.get(read_yt_id(item.filepath) or "", NO_MATCH)
             item.store()
-            item.try_write()  # beets writes tags on import only when it applies a match: lastgenre's genres stay in the DB
+            # beets writes tags on import only when it applies a match: lastgenre's genres stay in the DB.
+            # No `zero` plugin in this process: an unknown original date (0) must not become ORIGINALDATE=0000.
+            item.try_write(tags={} if item.original_year else {"original_year": None})
             flagged += 1
     lib._close()
     return imported, flagged
