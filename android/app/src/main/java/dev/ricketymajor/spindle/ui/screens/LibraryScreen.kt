@@ -46,6 +46,7 @@ import dev.ricketymajor.spindle.playback.NowPlaying
 import dev.ricketymajor.spindle.playback.PlayContext
 import dev.ricketymajor.spindle.playback.Playback
 import dev.ricketymajor.spindle.playback.Shelf
+import dev.ricketymajor.spindle.userdata.Playlist
 import dev.ricketymajor.spindle.ui.tui.Breadcrumb
 import dev.ricketymajor.spindle.ui.tui.NowLine
 import dev.ricketymajor.spindle.ui.tui.Tui
@@ -71,6 +72,8 @@ sealed interface Screen {
     data object Sonando : Screen
     data object Cola : Screen
     data class RandomAlbum(val folder: String) : Screen
+    data object Lists : Screen
+    data class ListView(val name: String) : Screen
 }
 
 /** One row: a root menu item (20 sp), a list row (16 sp), a grey label (14 sp) or a row of `[buttons]` (16 sp). */
@@ -86,6 +89,9 @@ data class Line(
 ) {
     enum class Kind { Menu, Row, Label, Buttons }
 }
+
+/** The read-only playlists (design listas): their names, and the one open on screen (null while it loads). */
+data class Lists(val names: List<String> = emptyList(), val open: Playlist? = null)
 
 /** What rows can do besides navigating (F2). */
 class Actions(
@@ -117,20 +123,22 @@ fun Screen.segment(c: Catalog): String = when (this) {
     is Screen.Info -> c.track(path)?.title.orEmpty()
     Screen.Sonando -> "sonando"
     Screen.Cola -> "cola"
+    Screen.Lists -> "listas"
+    is Screen.ListView -> name
 }.lowercase()
 
 /** Rows of [screen], filtered by [query] on each item's own fields (decision 8). [go] pushes a screen with a starting filter. */
 fun lines(
     screen: Screen, c: Catalog, query: String, root: File, order: AlbumOrder, onOrder: () -> Unit,
-    go: (Screen, String) -> Unit, actions: Actions = Actions(),
+    go: (Screen, String) -> Unit, actions: Actions = Actions(), lists: Lists = Lists(),
 ): List<Line> {
-    val ctx = screen.playContext(c, query)
+    val ctx = screen.playContext(c, query, lists.open)
     // S6: [reproducir] [aleatorio] on top, under the header
     val buttons = ctx?.let { x ->
         Line("", Line.Kind.Buttons, buttons = buildList {
             add("reproducir" to { actions.play(x, 0, false) })
             add("aleatorio" to { actions.play(x, Random.nextInt(x.paths.size), true) })
-            if (screen is Screen.AlbumView) add("+ cola" to { actions.addToEnd(x.paths) }) // answer 8
+            if (screen is Screen.AlbumView || screen is Screen.ListView) add("+ cola" to { actions.addToEnd(x.paths) }) // answer 8
         })
     }
     fun trackRows(t: Track, label: String, trailing: String? = null, secondary: String? = null): List<Line> = listOf(Line(
@@ -150,6 +158,7 @@ fun lines(
             Line("canciones", Line.Kind.Menu) { go(Screen.Songs, "") },
             Line("géneros", Line.Kind.Menu) { go(Screen.Genres, "") },
         ) + listOfNotNull(
+            Line("listas", Line.Kind.Menu) { go(Screen.Lists, "") }.takeIf { lists.names.isNotEmpty() },
             Line("cola (${actions.queued})", Line.Kind.Menu) { go(Screen.Cola, "") }.takeIf { actions.queued > 0 },
             if (actions.drawEnabled) Line("sacar un disco al azar", Line.Kind.Menu, open = actions.draw)
             else Line("› sacar un disco al azar", Line.Kind.Label),
@@ -205,6 +214,21 @@ fun lines(
                         trailing = duration(t.durationMs),
                         secondary = trackLabel(t, label)?.let { "[$it]" }, // decision 14
                     ))
+                }
+            }
+        }.orEmpty()
+        Screen.Lists -> c.sortNames(lists.names).filterWords(query, c::key, { it }).map { n ->
+            Line(n) { go(Screen.ListView(n), "") }
+        }
+        is Screen.ListView -> lists.open?.takeIf { it.name == screen.name }?.let { l ->
+            val tracks = l.tracks(c)
+            val missing = l.missing(c)
+            buildList {
+                add(Line((if (tracks.size == 1) "1 pista" else "${tracks.size} pistas") + " · " + duration(tracks.sumOf { it.durationMs }), Line.Kind.Label))
+                if (missing > 0) add(Line(if (missing == 1) "1 entrada no está en la biblioteca" else "$missing entradas no están en la biblioteca", Line.Kind.Label))
+                buttons?.let { add(it) }
+                tracks.filterWords(query, c::key, { it.title }, { it.artist }).forEach { t ->
+                    addAll(trackRows(t, mark(t, "") + "${t.title} · ${t.artist}".lowercase()))
                 }
             }
         }.orEmpty()

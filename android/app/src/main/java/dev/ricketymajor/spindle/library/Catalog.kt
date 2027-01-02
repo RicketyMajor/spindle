@@ -17,6 +17,8 @@ enum class AlbumOrder(val label: String) {
 class Catalog(tracks: List<Track>) {
     private val collator = Collator.getInstance(Locale.forLanguageTag("es-CL")).apply { strength = Collator.PRIMARY }
     private val byName = Comparator<String> { a, b -> collator.compare(a, b) }
+    fun sortNames(names: List<String>): List<String> = names.sortedWith(byName)
+
     private val byYear = compareBy<Album> { it.year ?: Int.MAX_VALUE }
 
     val albums: List<Album> = tracks.groupBy { it.folder }.map { (folder, ts) ->

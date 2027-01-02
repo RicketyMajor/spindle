@@ -38,6 +38,15 @@ class ContextsTest {
         assertEquals(PlayContext("de rock", listOf(s1, s2, r1)), Screen.GenreArtists("rock").playContext(c, ""))
 
     @Test
+    fun aListPlaysItsTracksInFileOrderOnceEachAndFilters() {
+        val list = dev.ricketymajor.spindle.userdata.Playlist("x", listOf(g1, null, s2, "/l/no/esta.opus", g1, s1))
+        assertEquals(PlayContext("de la lista", listOf(g1, s2, s1)), Screen.ListView("x").playContext(c, "", list))
+        assertEquals(listOf(s2), Screen.ListView("x").playContext(c, "est", list)?.paths)
+        assertNull(Screen.ListView("x").playContext(c, "", null)) // still loading
+        assertEquals(2, list.missing(c))
+    }
+
+    @Test
     fun songsAndTheRootSearch() { // S5
         assertEquals(PlayContext("de canciones", listOf(s2, r1, g1, s1)), Screen.Songs.playContext(c, ""))
         assertEquals(PlayContext("de la búsqueda", listOf(g1)), Screen.Root.playContext(c, "gla"))
